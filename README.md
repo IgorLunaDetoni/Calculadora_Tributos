@@ -4,6 +4,12 @@ Aplicação local em português para acompanhar as fontes da reforma tributária
 
 ## Prioridade atual: regras e atualizações
 
+### Revisão da reforma em 30/11/2026
+
+Veja o [relatório das alterações e da aplicação no projeto](docs/reforma-tributaria-2026-11-30.md), também disponível em **Reforma tributária** no app. O catálogo `2026-11-30.1` acrescenta referências da Resolução CGSN 196/2026 e da LC 227/2026. A calculadora exclui CBS/IBS de teste do Simples na demonstração de 2026, impede envio desse cenário ao fluxo RTC Simples e inclusão de IS antes de 02/02/2027, e redefine as referências regulares ao alterar a data. Para 2027–2028, sugere IBS 0,05% estadual e 0,05% municipal; a CBS exige preenchimento próprio. As alíquotas efetivas do Simples começam vazias e devem ser apuradas pelo contribuinte. Históricos anteriores permanecem legíveis.
+
+Os avisos sobre recebíveis, contratos públicos e DEFIS não executam apuração mensal nem transmitem declarações. A pesquisa encontrou indisponibilidade do texto integral da Resolução 196 no DOU; suas tabelas não foram implementadas. O motor e o banco RTC conectados exigem validação própria.
+
 A página inicial **Regras e atualizações** reúne o catálogo inicial de referências, a saúde dos coletores, versões disponíveis no GitHub, evidências e mudanças pendentes de análise. O objetivo seguinte é cruzar as regras aplicáveis com os dados Nexxera e conciliar o saldo devido com pagamentos comprovados.
 
 - `config/sources.json`: fontes permitidas, tipo de conector e limites da cobertura.

@@ -48,7 +48,7 @@ export function validateDraft(draft) {
     }
   }
   if (draft.items.length>50 || draft.items.reduce((sum,item)=>sum+Number(item.base),0)>999999999999) throw new Error('A operação deve ter até 50 itens e base total de até R$ 999.999.999.999,00.');
-  const activeRates=draft.regime==='simples'?[draft.rates.simpleCbs,draft.rates.simpleIbs]:draft.mode==='official'&&+draft.date.slice(0,4)<2027?[]:[draft.rates.cbs,draft.rates.uf,draft.rates.mun];
+  const activeRates=draft.regime==='simples'?(draft.mode==='demo'&&draft.date.slice(0,4)==='2026'?[]:[draft.rates.simpleCbs,draft.rates.simpleIbs]):draft.mode==='official'&&+draft.date.slice(0,4)<2027?[]:[draft.rates.cbs,draft.rates.uf,draft.rates.mun];
   for (const rate of activeRates) {
     if (!Number.isFinite(+rate) || +rate < 0 || +rate > 100 || !/^\d+(\.\d{1,4})?$/.test(String(rate))) throw new Error('As alíquotas devem estar entre 0 e 100, com até quatro casas decimais.');
   }
@@ -56,20 +56,43 @@ export function validateDraft(draft) {
   if (draft.regime === 'simples' && draft.document === 'nfse' && draft.mode === 'official') throw new Error('O formulário do Simples suporta NF-e e NFC-e. Verifique a disponibilidade de outros documentos na sua versão RTC.');
 }
 export function demonstration(draft) {
+  validateCalculation(draft);
   const simple = draft.regime === 'simples';
+  const simple2026 = simple && draft.date.slice(0,4) === '2026';
   let cbs = 0, ibs = 0, is = 0, base = 0;
   for (const item of draft.items) {
     const selective = item.selective ? (simple ? +item.isValue : percentAmount(item.base,item.isRate)) : 0;
     const taxBase = round(+item.base + (!simple ? selective : 0));
     base = round(base + +item.base);
-    cbs = round(cbs + percentAmount(taxBase,simple ? draft.rates.simpleCbs : draft.rates.cbs));
-    ibs = round(ibs + (simple ? percentAmount(taxBase,draft.rates.simpleIbs) : round(percentAmount(taxBase,draft.rates.uf)+percentAmount(taxBase,draft.rates.mun))));
+    cbs = round(cbs + percentAmount(taxBase,simple2026 ? '0' : simple ? draft.rates.simpleCbs : draft.rates.cbs));
+    ibs = round(ibs + (simple2026 ? 0 : simple ? percentAmount(taxBase,draft.rates.simpleIbs) : round(percentAmount(taxBase,draft.rates.uf)+percentAmount(taxBase,draft.rates.mun))));
     is = round(is + selective);
   }
-  return {cbs,ibs,is,base,total:round(cbs+ibs+is),source:'demo',simulated:true,warning:'Estimativa linear ilustrativa. Não aplica reduções, créditos, diferimentos ou outras regras fiscais.'};
+  return {cbs,ibs,is,base,total:round(cbs+ibs+is),source:'demo',simulated:true,warning:simple2026?'Em 2026, as alíquotas de teste de CBS/IBS não se aplicam ao Simples (art. 348, III, c). Zero neste resumo não significa DAS zerado.':'Estimativa linear ilustrativa. Não aplica reduções, créditos, diferimentos ou outras regras fiscais.'};
+}
+// Calculation policy is separate from draft validation so old backups remain readable.
+export function validateCalculation(draft) {
+  validateDraft(draft);
+  if (draft.date < '2026-01-01') throw new Error('Esta calculadora contempla fatos geradores a partir de 2026.');
+  if (draft.date < '2027-02-02' && draft.items.some(item=>item.selective)) throw new Error('O formulário de IS considera os efeitos previstos na MP 1.399/2026 a partir de 02/02/2027. Confirme a legislação do período.');
+  if (draft.regime === 'simples' && draft.mode === 'official' && draft.date < '2027-01-01') throw new Error('As alíquotas de teste de CBS/IBS não se aplicam ao Simples em 2026. Use a demonstração para visualizar essa exclusão; apure o DAS no PGDAS-D.');
+}
+export function transitionRates(date) {
+  if (date >= '2026-01-01' && date <= '2026-12-31') return {cbs:'0.9',uf:'0.1',mun:'0'};
+  if (date >= '2027-01-01' && date <= '2028-12-31') return {cbs:'',uf:'0.05',mun:'0.05'};
+  return {cbs:'',uf:'',mun:''};
+}
+export function reformGuidance(date, regime) {
+  if (date < '2026-01-01') return 'O formulário contempla operações a partir de 2026.';
+  if (regime === 'simples') return date < '2027-01-01'
+    ? 'Simples em 2026: CBS/IBS de teste não se aplicam. Regime de caixa: concilie os valores a receber em 31/12 para a apuração de dezembro. DEFIS 2026: prazo em 31/03/2027.'
+    : 'Simples a partir de 2027: informe alíquotas efetivas apuradas. Identifique receitas de órgãos públicos nas declarações. O formulário não contempla Simples híbrido nem calcula DAS. Recebíveis já incluídos em dezembro/2026 não devem ser tributados novamente.';
+  if (date < '2027-01-01') return '2026: referência geral CBS 0,9% e IBS estadual 0,1%, sujeita a reduções e exceções. Dispensa de recolhimento depende das obrigações acessórias; destaque não é saldo a pagar.';
+  if (date < '2029-01-01') return '2027–2028: referência geral IBS estadual 0,05% e municipal 0,05%. Informe a CBS nominal aplicável ao cenário, já considerando o ajuste de 0,1 ponto percentual quando cabível. Não há alíquota universal presumida neste app.';
+  return 'A partir de 2029: informe as alíquotas aplicáveis ao período e ao destino. A transição de ICMS/ISS não é calculada por este formulário.';
 }
 export function buildPayload(draft, id) {
-  validateDraft(draft);
+  validateCalculation(draft);
   if (draft.regime === 'simples') return {
     id, versao:'2.0.0', data:draft.date, tpDoc:draft.document, CRT:'1',
     itens:draft.items.map((item,i)=>({numero:i+1,cAtivSN:item.activity,cClassTrib:item.classification,

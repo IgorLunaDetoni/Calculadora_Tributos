@@ -1,6 +1,7 @@
 import {STATES,UF_CODES,validateDraft,demonstration,buildPayload,normalizeOfficial,splitProjection,formatMoney,validCnpj,formatCnpj,cleanCnpj,round} from './domain.mjs';
 import {loadMonitor} from './monitor.js';
 import {attachMunicipalityPicker} from './municipalities.mjs';
+import {validateCalculation,transitionRates,reformGuidance} from './domain.mjs';
 
 const $ = selector => document.querySelector(selector);
 const $$ = selector => [...document.querySelectorAll(selector)];
@@ -96,9 +97,12 @@ function draft() {
 }
 function syncMode() {
   const d=draft(),simple=d.regime==='simples',automatic=d.mode==='official'&&!simple&&+d.date.slice(0,4)<2027;
+  const simple2026=simple&&d.mode==='demo'&&d.date.slice(0,4)==='2026';
+  $('#reform-guidance').textContent=reformGuidance(d.date,d.regime);
+  $('#apply-transition-rates').disabled=simple||automatic||busy;
   $('#regular-rates').classList.toggle('hidden',simple||automatic);$('#simple-rates').classList.toggle('hidden',!simple);$('#automatic-rates').classList.toggle('hidden',!automatic);
   $$('#regular-rates input').forEach(input=>{input.disabled=simple||automatic;input.required=!simple&&!automatic;});
-  $$('#simple-rates input').forEach(input=>{input.disabled=!simple;input.required=simple;});
+  $$('#simple-rates input').forEach(input=>{input.disabled=!simple||simple2026;input.required=simple&&!simple2026;});
   $$('.item-card').forEach(el=>{
     const selected=el.querySelector('.item-selective').checked;
     const cst=el.querySelector('.item-cst');cst.disabled=simple;cst.required=!simple;cst.closest('label').classList.toggle('hidden',simple);
@@ -114,7 +118,7 @@ function renderPreview() {
   committed=null;lastPreview=null;$('#save-operation').disabled=true;$('#export-operation').disabled=true;syncMode();
   const d=draft();
   if(d.mode==='official'){renderResult(null,null,'Aguardando cálculo','Preencha a operação e consulte a API RTC.');return;}
-  try {validateDraft(d);lastPreview=demonstration(d);const split=splitProjection(lastPreview,d.payment,d.split);renderResult(lastPreview,split,'Prévia demonstrativa');}
+  try {lastPreview=demonstration(d);const split=splitProjection(lastPreview,d.payment,d.split);renderResult(lastPreview,split,'Prévia demonstrativa');}
   catch(error) {renderResult(null,null,'Revise os dados',error.message);}
 }
 function renderResult(result,split,badge,message) {
@@ -159,7 +163,17 @@ for(const select of [$('#destination-uf'),$('#company-uf')]) {select.innerHTML=S
 operationMunicipality=attachMunicipalityPicker({stateInput:$('#destination-uf'),nameInput:$('#municipality-name'),codeInput:$('#municipality'),options:$('#municipality-options'),help:$('#municipality-code-help')});
 companyMunicipality=attachMunicipalityPicker({stateInput:$('#company-uf'),nameInput:$('#company-city'),codeInput:$('#company-ibge'),options:$('#company-city-options'),help:$('#company-city-code-help')});
 $('#operation-date').value=localDate();
+function applyTransitionRates() {
+  const rates=transitionRates($('#operation-date').value);
+  for(const key of ['cbs','uf','mun']) $(`#rate-${key}`).value=rates[key];
+}
+applyTransitionRates();
 addItem();syncCompany(true);route();
+$('#apply-transition-rates').addEventListener('click',()=>{applyTransitionRates();renderPreview();});
+$('#operation-date').addEventListener('change',()=>{
+  // A change of period must not silently reuse nominal rates from the previous period.
+  applyTransitionRates();renderPreview();
+});
 window.addEventListener('hashchange',route);
 $('#help-button').addEventListener('click',()=>location.hash='fontes');
 $('#close-detail').addEventListener('click',()=>$('#detail-dialog').close());
@@ -208,7 +222,7 @@ $('#operation-form').addEventListener('submit',async event=>{
   committed=null;$('#save-operation').disabled=true;$('#export-operation').disabled=true;
   const d=draft();const id=uid();let responseBody,payload,provenance;
   try {
-    validateDraft(d);busy=true;$('#calculate-button').disabled=true;$('#calculate-button').textContent=d.mode==='official'?'Consultando RTC…':'Calculando…';
+    validateCalculation(d);busy=true;$('#calculate-button').disabled=true;$('#calculate-button').textContent=d.mode==='official'?'Consultando RTC…':'Calculando…';
     // Freeze the form so a delayed response can never be attached to changed inputs.
     const controls=$$('#operation-form input, #operation-form select, #operation-form button, #active-company, #edit-active-company');
     controls.forEach(control=>control.disabled=true);
@@ -228,7 +242,7 @@ $('#operation-form').addEventListener('submit',async event=>{
       if(response.headers.get('x-warning-dados-simulados')){result.simulated=true;result.warning=`Aviso RTC: ${response.headers.get('x-warning-dados-simulados')}`;}
     }
     const split=splitProjection(result,d.payment,d.split);
-    committed={id,createdAt:new Date().toISOString(),company:{...company()},draft:d,result,split,...(payload?{request:payload,response:responseBody,provenance}:{})};
+    committed={id,createdAt:new Date().toISOString(),company:{...company()},draft:d,result,split,reform:{reviewedOn:'2026-11-30',guidance:reformGuidance(d.date,d.regime)},...(payload?{request:payload,response:responseBody,provenance}:{})};
     renderResult(result,split,result.source==='demo'?'Demonstração calculada':result.simulated?'RTC · cálculo simulado':'Calculado pela API RTC');
     $('#save-operation').disabled=false;$('#export-operation').disabled=false;toast(d.mode==='demo'?'Cenário demonstrativo calculado. Você pode salvar a operação.':'Resposta RTC recebida e validada.');
   } catch(error){renderResult(null,null,'Cálculo não concluído',error.message);toast(error.message,true);if(responseBody)showJson('A API não concluiu a operação',responseBody,error.message);}

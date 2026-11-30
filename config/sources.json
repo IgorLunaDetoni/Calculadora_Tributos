@@ -1,5 +1,29 @@
 [
     {
+        "id":"simples-196-orientacao",
+        "name":"RFB · Simples e Resolução CGSN 196/2026",
+        "type":"html",
+        "category":"orientacao",
+        "url":"https://www.gov.br/receitafederal/pt-br/assuntos/noticias/2026/novembro/comite-gestor-do-simples-nacional-publica-novas-regras-para-o-simples-nacional-e-para-a-transicao-da-reforma-tributaria",
+        "scope":"Orientação RFB de 24/11/2026: transição, regime de caixa, contratos públicos e DEFIS. Não substitui o texto normativo integral."
+    },
+    {
+        "id":"simples-196-dou",
+        "name":"DOU · Resolução CGSN 196/2026",
+        "type":"html",
+        "category":"norma",
+        "url":"https://www.in.gov.br/web/dou/-/resolucao-cgsn-n-196-de-16-de-novembro-de-2026-745832719",
+        "scope":"Texto integral vinculado pela RFB. Indisponível na pesquisa de 30/11/2026 (HTTP 502); o coletor deve registrar eventual falha sem presumir leitura ou validação das tabelas."
+    },
+    {
+        "id":"lc227",
+        "name":"LC 227/2026 · Publicação no Senado",
+        "type":"html",
+        "category":"norma",
+        "url":"https://legis.senado.leg.br/norma/42042119/publicacao/42256084",
+        "scope":"Instituição do CGIBS e alterações na LC 214. Publicação original; confrontar com o texto consolidado e a vigência de cada dispositivo."
+    },
+    {
         "id":  "rtc-regular",
         "name":  "RTC · Regime regular",
         "type":  "github",
