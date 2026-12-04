@@ -4,6 +4,7 @@ import {attachMunicipalityPicker} from './municipalities.mjs';
 import {validateCalculation,transitionRates,reformGuidance} from './domain.mjs';
 import {parseNfeXml,importWarnings,MAX_XML_BYTES} from './nfe-import.mjs';
 import {municipalityByCode} from './municipalities.mjs';
+import {renderCalculationMemory} from './calculation-memory.mjs';
 
 const $ = selector => document.querySelector(selector);
 const $$ = selector => [...document.querySelectorAll(selector)];
@@ -207,6 +208,7 @@ function renderPreview() {
   catch(error) {renderResult(null,null,'Revise os dados',error.message);}
 }
 function renderResult(result,split,badge,message) {
+  $('#calculation-memory').innerHTML=renderCalculationMemory(committed || {draft:draft(),result,split,sourceDocument});
   const valid=!!result;
   $('#result-badge').textContent=badge;$('#result-badge').className=`badge${result?.source==='rtc'&&!result.simulated?' success':result?.simulated&&result?.source==='rtc'?' warn':''}`;
   $('#total-tax').textContent=valid?money(result.total):'—';
@@ -234,8 +236,10 @@ function renderHistory() {
 }
 function showHistory(entry) {
   $('#detail-title').textContent=entry.draft.description;
-  $('#detail-content').innerHTML=`<span class="badge">${entry.result.source==='demo'?'Demonstração':entry.result.simulated?'RTC · simulado':'API RTC'}</span><div class="detail-summary"><div><small>Empresa</small><strong>${escape(entry.company.name)}</strong></div><div><small>Salva em</small><strong>${escape(readableDate(entry.createdAt))}</strong></div><div><small>CBS</small><strong>${money(entry.result.cbs)}</strong></div><div><small>IBS</small><strong>${money(entry.result.ibs)}</strong></div><div><small>IS</small><strong>${money(entry.result.is)}</strong></div><div><small>Total de tributos</small><strong>${money(entry.result.total)}</strong></div></div><p class="field-help">${escape(entry.result.warning)}</p><h3>Dados e memória de cálculo</h3>`;
-  const pre=document.createElement('pre');pre.textContent=JSON.stringify(entry,null,2);$('#detail-content').append(pre);$('#detail-dialog').showModal();
+  $('#detail-content').innerHTML=`<span class="badge">${!entry.result?'Cálculo não concluído':entry.result.source==='demo'?'Demonstração':entry.result.simulated?'RTC · simulado':'API RTC'}</span><div class="detail-summary"><div><small>Empresa</small><strong>${escape(entry.company.name)}</strong></div><div><small>Registrada em</small><strong>${escape(readableDate(entry.createdAt))}</strong></div>${entry.result?`<div><small>CBS</small><strong>${money(entry.result.cbs)}</strong></div><div><small>IBS</small><strong>${money(entry.result.ibs)}</strong></div><div><small>IS</small><strong>${money(entry.result.is)}</strong></div><div><small>Total de tributos</small><strong>${money(entry.result.total)}</strong></div>`:''}</div>${renderCalculationMemory(entry)}`;
+  const raw=document.createElement('details');raw.className='memory-raw';
+  const summary=document.createElement('summary');summary.textContent='Dados completos em JSON';
+  const pre=document.createElement('pre');pre.textContent=JSON.stringify(entry,null,2);raw.append(summary,pre);$('#detail-content').append(raw);$('#detail-dialog').showModal();
 }
 function renderConnections(services=[]) {
   $('#connection-list').innerHTML=[['regular','Regime regular','RTC_REGULAR_URL','http://127.0.0.1:8080/api'],['simples','Simples Nacional','RTC_SIMPLES_URL','http://127.0.0.1:8082/api']].map(([name,title,env,base])=>{
@@ -331,7 +335,7 @@ $('#operation-form').addEventListener('submit',async event=>{
     committed={id,createdAt:new Date().toISOString(),company:{...company()},draft:d,result,split,...(sourceDocument?{sourceDocument}:{}),reform:{reviewedOn:'2026-11-30',guidance:reformGuidance(d.date,d.regime)},...(payload?{request:payload,response:responseBody,provenance}:{})};
     renderResult(result,split,result.source==='demo'?'Demonstração calculada':result.simulated?'RTC · cálculo simulado':'Calculado pela API RTC');
     $('#save-operation').disabled=false;$('#export-operation').disabled=false;toast(d.mode==='demo'?'Cenário demonstrativo calculado. Você pode salvar a operação.':'Resposta RTC recebida e validada.');
-  } catch(error){renderResult(null,null,'Cálculo não concluído',error.message);toast(error.message,true);if(responseBody)showJson('A API não concluiu a operação',responseBody,error.message);}
+  } catch(error){renderResult(null,null,'Cálculo não concluído',error.message);toast(error.message,true);if(responseBody)showHistory({createdAt:new Date().toISOString(),company:{...company()},draft:d,result:null,error:error.message,response:responseBody,request:payload,provenance,sourceDocument});}
   finally {busy=false;$$('#operation-form input, #operation-form select, #operation-form button, #active-company, #edit-active-company').forEach(control=>control.disabled=false);syncMode();renumberItems();$('#calculate-button').innerHTML=`${icon('calc')}Calcular operação`;}
 });
 $('#save-operation').addEventListener('click',()=>{

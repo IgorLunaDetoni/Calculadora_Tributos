@@ -60,15 +60,22 @@ export function demonstration(draft) {
   const simple = draft.regime === 'simples';
   const simple2026 = simple && draft.date.slice(0,4) === '2026';
   let cbs = 0, ibs = 0, is = 0, base = 0;
+  const itemDetails = [];
   for (const item of draft.items) {
     const selective = item.selective ? (simple ? +item.isValue : percentAmount(item.base,item.isRate)) : 0;
     const taxBase = round(+item.base + (!simple ? selective : 0));
     base = round(base + +item.base);
-    cbs = round(cbs + percentAmount(taxBase,simple2026 ? '0' : simple ? draft.rates.simpleCbs : draft.rates.cbs));
-    ibs = round(ibs + (simple2026 ? 0 : simple ? percentAmount(taxBase,draft.rates.simpleIbs) : round(percentAmount(taxBase,draft.rates.uf)+percentAmount(taxBase,draft.rates.mun))));
+    const cbsRate = simple2026 ? '0' : simple ? draft.rates.simpleCbs : draft.rates.cbs;
+    const itemCbs = percentAmount(taxBase,cbsRate);
+    const ibsUf = simple ? null : percentAmount(taxBase,draft.rates.uf);
+    const ibsMun = simple ? null : percentAmount(taxBase,draft.rates.mun);
+    const itemIbs = simple2026 ? 0 : simple ? percentAmount(taxBase,draft.rates.simpleIbs) : round(ibsUf+ibsMun);
+    itemDetails.push({number:itemDetails.length+1,base:taxBase,cbs:itemCbs,ibs:itemIbs,is:selective,ibsUf,ibsMun,cbsRate,ibsRate:simple?(simple2026?'0':draft.rates.simpleIbs):null,ufRate:simple?null:draft.rates.uf,munRate:simple?null:draft.rates.mun});
+    cbs = round(cbs + itemCbs);
+    ibs = round(ibs + itemIbs);
     is = round(is + selective);
   }
-  return {cbs,ibs,is,base,total:round(cbs+ibs+is),source:'demo',simulated:true,warning:simple2026?'Em 2026, as alíquotas de teste de CBS/IBS não se aplicam ao Simples (art. 348, III, c). Zero neste resumo não significa DAS zerado.':'Estimativa linear ilustrativa. Não aplica reduções, créditos, diferimentos ou outras regras fiscais.'};
+  return {cbs,ibs,is,base,itemDetails,total:round(cbs+ibs+is),source:'demo',simulated:true,warning:simple2026?'Em 2026, as alíquotas de teste de CBS/IBS não se aplicam ao Simples (art. 348, III, c). Zero neste resumo não significa DAS zerado.':'Estimativa linear ilustrativa. Não aplica reduções, créditos, diferimentos ou outras regras fiscais.'};
 }
 // Calculation policy is separate from draft validation so old backups remain readable.
 export function validateCalculation(draft) {

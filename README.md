@@ -93,6 +93,15 @@ Para desenvolvimento com reinício do servidor: `npm run dev`.
 - Projeção do split payment sobre o total pago informado, segregando CBS + IBS e mantendo IS fora da segregação.
 - Histórico pesquisável e memória de cálculo em JSON.
 
+### Memória explicada da operação
+
+A calculadora apresenta os parâmetros atuais, pendências e detalhamento por item abaixo do formulário. No histórico, **Ver memória** abre a mesma apresentação com os dados arquivados; o JSON completo permanece disponível em uma seção expansível e na exportação existente.
+
+- Na demonstração, cada item registra a base utilizada, CBS, IBS estadual/municipal (ou IBS efetivo do Simples), IS, alíquotas e fórmulas com arredondamento por parcela em centavos. Os novos registros preservam esse detalhamento junto dos totais.
+- No modo RTC, a memória associa os itens por `nObj` e apresenta os valores, alíquotas, reduções e explicações que a instância efetivamente retornou. Campos ausentes são identificados como indisponíveis; não são recalculados nem rateados a partir dos totais. Os formatos de referência são os [exemplos do regime regular](https://github.com/ReceitaFederal/calculadora-rtc-regime-regular/blob/main/docs/exemplos.md) e o [modelo de saída do Simples](https://github.com/ReceitaFederal/calculadora-rtc-simples-nacional/blob/main/src/main/java/br/gov/serpro/rtc/api/simplesnacional/model/output/TributosSimplesDomain.java). Contratos sem correspondência mantêm o JSON completo para conferência.
+- A conferência sinaliza campos incompletos, erros por item, divergência entre a soma dos itens e os totais, dados de XML e limitações de auditoria. Quando arquivados, catálogo informativo, identidade consultada do motor e pendências das fontes também são exibidos. A identidade consultada antes da requisição não é prova de vinculação atômica ao cálculo.
+- Registros antigos sem valores por item continuam legíveis pelos parâmetros e totais originais, com aviso de detalhamento indisponível, sem reprocessamento pelas regras atuais.
+
 ### Importar XML de nota fiscal
 
 Na **Calculadora de tributos**, use **Preencher com nota fiscal** para selecionar um XML UTF-8 de NF-e (55) ou NFC-e (65), versão 4.00, com raiz `NFe` ou `nfeProc`. Nesta etapa são aceitas notas de saída com finalidade normal, CRT 1 ou 3, um arquivo por vez, até 5 MB e 50 itens. NFS-e, lotes, eventos, entradas e devoluções exigem adaptadores próprios.
@@ -166,6 +175,7 @@ public/styles.css    Estilos responsivos
 public/app.js        Cadastros, operações, histórico e integração
 public/domain.mjs    Adaptação dos contratos e aritmética demonstrativa
 public/nfe-import.mjs Leitura e conferência de NF-e/NFC-e em XML
+public/calculation-memory.mjs Memória legível, valores por item e pendências
 public/monitor.js    Painel de fontes, referências, evidências e análise
 lib/governance.mjs   Coleta, descoberta de atos, histórico e rastreabilidade
 config/             Fontes e catálogo inicial de referências
