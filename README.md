@@ -93,6 +93,21 @@ Para desenvolvimento com reinício do servidor: `npm run dev`.
 - Projeção do split payment sobre o total pago informado, segregando CBS + IBS e mantendo IS fora da segregação.
 - Histórico pesquisável e memória de cálculo em JSON.
 
+### Importar XML de nota fiscal
+
+Na **Calculadora de tributos**, use **Preencher com nota fiscal** para selecionar um XML UTF-8 de NF-e (55) ou NFC-e (65), versão 4.00, com raiz `NFe` ou `nfeProc`. Nesta etapa são aceitas notas de saída com finalidade normal, CRT 1 ou 3, um arquivo por vez, até 5 MB e 50 itens. NFS-e, lotes, eventos, entradas e devoluções exigem adaptadores próprios.
+
+A conferência apresenta emitente, destinatário, chave, emissão e itens antes de substituir o formulário. Ao confirmar, a ferramenta seleciona o emitente pelo CNPJ ou o cadastra com os dados do XML. Divergência entre o regime cadastrado e o CRT bloqueia a aplicação. Cancelar a conferência preserva o formulário.
+
+- Importa NCM, CST e cClassTrib **do grupo IBS/CBS**, quando presentes. A base vem somente de `det/imposto/IBSCBS/gIBSCBS/vBC`. Valor do produto e bases de ICMS, PIS ou Cofins não são convertidos em base IBS/CBS. Referência estrutural: [árvore XSD da NF-e disponibilizada pela SEF/MG](https://portalsped.fazenda.mg.gov.br/spedmg/nfe/download/EstruturaNFe.html).
+- Campos fiscais ausentes ficam vazios. Alíquotas, atividade do Simples e recebimento precisam ser informados. O total documental é exibido para conferência; não comprova pagamento. O split começa desativado após a importação.
+- A emissão é sugerida como data do fato gerador. Confira a data e o destino, especialmente em operações sem endereço do destinatário. Quantidade, unidade e valores originais ficam disponíveis na conferência e na memória; o contrato de cálculo continua com as limitações descritas abaixo.
+- Havendo IS no XML, sua inclusão é marcada, os campos próprios ficam pendentes e a base do formulário é esvaziada: a base IBS/CBS não substitui automaticamente a base do IS. Confirme o suporte do cenário antes de calcular.
+- A chave, o hash SHA-256 do arquivo, o nome do arquivo, os dados extraídos e a correspondência entre itens acompanham a operação salva, o backup e a memória exportada. **O XML original não é armazenado**; preserve-o separadamente. Desvincular a nota mantém os valores do formulário e remove sua associação documental.
+- Chaves já presentes no histórico não podem ser importadas ou salvas novamente. Nesta etapa há uma operação salva por chave; o versionamento de cenários da mesma nota permanece uma evolução futura.
+
+A leitura ocorre no navegador. Não valida assinatura digital, schema XSD nem situação atual da nota na SEFAZ. Um protocolo presente precisa corresponder à chave e informar status 100 ou 150; sua ausência é avisada, e documentos de homologação são identificados. DTD, entidades declaradas, XML malformado e estruturas incompatíveis são rejeitados. No modo API, os campos da operação continuam sendo enviados à RTC configurada para calcular.
+
 ## Conectar os motores oficiais
 
 Os repositórios são implementações das APIs, não endereços públicos de cálculo. Instale e execute os serviços conforme os READMEs oficiais:
@@ -150,6 +165,7 @@ public/index.html    Interface
 public/styles.css    Estilos responsivos
 public/app.js        Cadastros, operações, histórico e integração
 public/domain.mjs    Adaptação dos contratos e aritmética demonstrativa
+public/nfe-import.mjs Leitura e conferência de NF-e/NFC-e em XML
 public/monitor.js    Painel de fontes, referências, evidências e análise
 lib/governance.mjs   Coleta, descoberta de atos, histórico e rastreabilidade
 config/             Fontes e catálogo inicial de referências

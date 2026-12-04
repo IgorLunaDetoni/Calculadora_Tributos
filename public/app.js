@@ -2,6 +2,8 @@ import {STATES,UF_CODES,validateDraft,demonstration,buildPayload,normalizeOffici
 import {loadMonitor} from './monitor.js';
 import {attachMunicipalityPicker} from './municipalities.mjs';
 import {validateCalculation,transitionRates,reformGuidance} from './domain.mjs';
+import {parseNfeXml,importWarnings,MAX_XML_BYTES} from './nfe-import.mjs';
+import {municipalityByCode} from './municipalities.mjs';
 
 const $ = selector => document.querySelector(selector);
 const $$ = selector => [...document.querySelectorAll(selector)];
@@ -13,6 +15,7 @@ const demoCompany = {id:'demo',name:'Empresa de demonstração',regime:'regular'
 let state = {version:1,companies:[],history:[],active:'demo'};
 let committed = null, lastPreview = null, busy = false, toastTimer;
 let operationMunicipality,companyMunicipality;
+let pendingNfe = null, sourceDocument = null;
 try {
   const stored = JSON.parse(localStorage.getItem(KEY)||'null');
   if(stored) state = validateBackup(stored);
@@ -55,6 +58,88 @@ function showJson(title,value,message='') {
   if(message) {const p=document.createElement('p');p.className='error-banner';p.textContent=message;$('#detail-content').append(p);}
   const pre=document.createElement('pre');pre.textContent=JSON.stringify(value,null,2);$('#detail-content').append(pre);$('#detail-dialog').showModal();
 }
+function reviewNfe() {
+  if(!pendingNfe || busy)return;
+  const {note,fileName}=pendingNfe;
+  const existing=state.companies.find(c=>cleanCnpj(c.cnpj)===cleanCnpj(note.issuer.cnpj));
+  const duplicate=state.history.find(e=>e.sourceDocument?.note?.key===note.key);
+  const warnings=importWarnings(note);
+  if(duplicate)warnings.unshift('Esta chave já existe no histórico. Consulte a operação salva; a importação duplicada foi bloqueada.');
+  $('#xml-review').innerHTML=`<p><strong>${escape(fileName)}</strong> · Modelo ${escape(note.model)} · Nota ${escape(note.number)} / série ${escape(note.series)}</p><p class="xml-key">Chave: ${escape(note.key)}</p><p><strong>Emitente:</strong> ${escape(note.issuer.name)} · ${escape(formatCnpj(note.issuer.cnpj))}</p><p>${existing?'O cadastro existente será selecionado, sem alterar seus dados.':'Ao usar os dados, o emitente será cadastrado como empresa da operação.'} Regime no XML: ${note.issuer.regime==='simples'?'Simples Nacional':'Regular'}.</p><p><strong>Destinatário:</strong> ${escape(note.recipient.name||'Não informado')} · ${escape(note.recipient.city)} / ${escape(note.recipient.uf)}</p><p>Emissão: ${escape(note.emittedAt)} · Total documental: ${note.invoiceTotal?money(+note.invoiceTotal):'Não informado'} (não comprova recebimento).</p><div class="notice"><div><strong>Conferência necessária</strong><ul>${warnings.map(w=>`<li>${escape(w)}</li>`).join('')}</ul></div></div><div class="xml-items">${note.items.map(item=>`<article class="xml-item"><strong>Item ${escape(item.number)} · ${escape(item.description)}</strong><p>Produto: ${escape(item.productCode)} · Quantidade: ${escape(item.quantity)} ${escape(item.unit)} · Valor: ${item.productValue?money(+item.productValue):'Não informado'}</p><p>Importado do XML: NCM ${escape(item.code||'ausente')} · CST IBS/CBS ${escape(item.cst||'ausente')} · cClassTrib ${escape(item.classification||'ausente')} · Base IBS/CBS ${item.base?money(+item.base):'ausente — preencher'}</p></article>`).join('')}</div><p class="field-help">Alíquotas e total recebido ficarão vazios. Valores de produto, ICMS, PIS e Cofins não serão usados como base IBS/CBS. O XML original não é armazenado; guarde o arquivo.</p>`;
+  $('#xml-confirm').checked=false;$('#apply-nfe').disabled=true;$('#xml-error').textContent='';
+  $('#xml-dialog').showModal();
+}
+$('#xml-confirm').addEventListener('change',()=>{
+  $('#apply-nfe').disabled=!$('#xml-confirm').checked || state.history.some(e=>e.sourceDocument?.note?.key===pendingNfe?.note.key);
+});
+for(const id of ['close-nfe','cancel-nfe'])$(`#${id}`).addEventListener('click',()=>$('#xml-dialog').close());
+$('#review-nfe').addEventListener('click',reviewNfe);
+let importSequence=0;
+$('#import-nfe').addEventListener('change',async event=>{
+  const file=event.target.files[0];if(!file || busy)return;
+  const sequence=++importSequence;
+  $('#xml-import-status').textContent='Lendo XML…';
+  $('#review-nfe').disabled=true;
+  try {
+    if(file.size>MAX_XML_BYTES)throw new Error('O XML deve ter até 5 MB.');
+    const bytes=await file.arrayBuffer();
+    const xml=new TextDecoder('utf-8',{fatal:true}).decode(bytes);
+    const declaration=xml.match(/^\s*<\?xml[^?]*encoding\s*=\s*["']([^"']+)/i);
+    if(declaration&&!/^utf-?8$/i.test(declaration[1]))throw new Error('Use o XML original em UTF-8. Outras codificações não são suportadas.');
+    const note=parseNfeXml(xml);
+    const hash=[...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))].map(b=>b.toString(16).padStart(2,'0')).join('');
+    if(sequence!==importSequence)return;
+    pendingNfe={note,fileName:file.name,sha256:hash,importedAt:new Date().toISOString()};
+    $('#review-nfe').classList.remove('hidden');
+    $('#xml-import-status').textContent=`Nota ${note.number} lida: ${note.items.length} item(ns). Confira antes de aplicar.`;
+    reviewNfe();
+  } catch(error) {
+    if(sequence!==importSequence)return;
+    pendingNfe=null;$('#review-nfe').classList.add('hidden');
+    $('#xml-import-status').textContent=error instanceof TypeError?'Não foi possível ler o XML em UTF-8.':error.message;
+    toast($('#xml-import-status').textContent,true);
+  } finally {if(sequence===importSequence){event.target.value='';$('#review-nfe').disabled=false;}}
+});
+$('#apply-nfe').addEventListener('click',()=>{
+  if(!pendingNfe || busy || !$('#xml-confirm').checked)return;
+  try {
+    const {note}=pendingNfe;
+    if(state.history.some(e=>e.sourceDocument?.note?.key===note.key))throw new Error('Esta nota já está salva no histórico.');
+    let issuer=state.companies.find(c=>cleanCnpj(c.cnpj)===cleanCnpj(note.issuer.cnpj));
+    if(issuer&&issuer.regime!==note.issuer.regime)throw new Error('O regime cadastrado difere do CRT da nota. Confira o cadastro antes de importar.');
+    if(!issuer) {
+      if(state.companies.length>=100)throw new Error('Limite de 100 empresas atingido.');
+      const city=municipalityByCode(note.issuer.uf,note.issuer.ibge);
+      if(!city)throw new Error('Município do emitente não reconhecido no cadastro local.');
+      issuer={...note.issuer,id:uid(),city:city.name,cnae:'',email:''};
+    }
+    const companies=state.companies.some(c=>c.id===issuer.id)?state.companies:[...state.companies,issuer];
+    if(!persist({...state,companies,active:issuer.id}))return;
+    sourceDocument={...pendingNfe};
+    $('#description').value=`NF-e ${note.number} / série ${note.series}`.slice(0,120);
+    $('#operation-date').value=note.date;$('#nature').value='bem';$('#document-type').value=note.model;
+    operationMunicipality.set({uf:STATES.includes(note.recipient.uf)?note.recipient.uf:'',id:note.recipient.ibge,name:note.recipient.city});
+    $('#items').replaceChildren();
+    for(const item of note.items) {
+      addItem({...item,base:item.hasIS?'':item.base,selective:item.hasIS,isCst:'',isClass:'',isRate:'',isValue:''});
+      const card=$('#items').lastElementChild;card.dataset.nfeItem=item.number;
+      const description=document.createElement('p');description.className='field-help';description.textContent=`XML · item ${item.number}: ${item.description} · ${item.quantity} ${item.unit} · Valor do produto: ${item.productValue?money(+item.productValue):'ausente'}. Confira a base e a classificação.`;
+      card.querySelector('.item-header').after(description);
+      if(item.hasIS)card.querySelector('.selective-details').open=true;
+    }
+    for(const id of ['rate-cbs','rate-uf','rate-mun','simple-cbs','simple-ibs','payment'])$(`#${id}`).value='';
+    $('#split-enabled').checked=false;
+    $('#clear-nfe').classList.remove('hidden');
+    $('#xml-import-status').textContent=`Vinculada: nota ${note.number}, chave ${note.key}. Complete as pendências antes de calcular.`;
+    syncCompany();$('#xml-dialog').close();toast('Dados importados. Confira os campos fiscais, o destino e o recebimento.');
+  } catch(error){$('#xml-error').textContent=error.message;}
+});
+$('#clear-nfe').addEventListener('click',()=>{
+  sourceDocument=null;pendingNfe=null;importSequence++;
+  $$('.item-card').forEach(card=>{delete card.dataset.nfeItem;card.querySelector('.item-header + .field-help')?.remove();});
+  $('#clear-nfe').classList.add('hidden');$('#review-nfe').classList.add('hidden');
+  $('#xml-import-status').textContent='Nota desvinculada. Os campos preenchidos foram mantidos.';renderPreview();
+});
 function route() {
   const names={monitoramento:'Regras e atualizações',calculadora:'Calculadora de tributos',empresas:'Minhas empresas',historico:'Histórico de operações',fontes:'Reforma tributária',integracoes:'Integrações'};
   const page=Object.hasOwn(names,location.hash.slice(1))?location.hash.slice(1):'monitoramento';
@@ -93,7 +178,7 @@ function renumberItems() { $$('.item-card').forEach((el,i)=>{el.querySelector('.
 function draft() {
   return {description:$('#description').value.trim(),date:$('#operation-date').value,nature:$('#nature').value,uf:$('#destination-uf').value,municipality:$('#municipality').value,municipalityName:$('#municipality-name').value.trim(),mode:$('#calculation-mode').value,document:$('#document-type').value,regime:company().regime,payment:$('#payment').value,split:$('#split-enabled').checked,
     rates:{cbs:$('#rate-cbs').value,uf:$('#rate-uf').value,mun:$('#rate-mun').value,simpleCbs:$('#simple-cbs').value,simpleIbs:$('#simple-ibs').value},
-    items:$$('.item-card').map(el=>({base:el.querySelector('.item-base').value,code:el.querySelector('.item-code').value,cst:el.querySelector('.item-cst').value,classification:el.querySelector('.item-class').value,activity:el.querySelector('.item-activity').value,selective:el.querySelector('.item-selective').checked,isCst:el.querySelector('.item-is-cst').value,isClass:el.querySelector('.item-is-class').value,isRate:el.querySelector('.item-is-rate').value,isValue:el.querySelector('.item-is-value').value}))};
+    items:$$('.item-card').map(el=>({base:el.querySelector('.item-base').value,code:el.querySelector('.item-code').value,cst:el.querySelector('.item-cst').value,classification:el.querySelector('.item-class').value,activity:el.querySelector('.item-activity').value,selective:el.querySelector('.item-selective').checked,isCst:el.querySelector('.item-is-cst').value,isClass:el.querySelector('.item-is-class').value,isRate:el.querySelector('.item-is-rate').value,isValue:el.querySelector('.item-is-value').value,...(el.dataset.nfeItem?{sourceItem:el.dataset.nfeItem}:{})}))};
 }
 function syncMode() {
   const d=draft(),simple=d.regime==='simples',automatic=d.mode==='official'&&!simple&&+d.date.slice(0,4)<2027;
@@ -222,6 +307,7 @@ $('#operation-form').addEventListener('submit',async event=>{
   committed=null;$('#save-operation').disabled=true;$('#export-operation').disabled=true;
   const d=draft();const id=uid();let responseBody,payload,provenance;
   try {
+    if(sourceDocument && (cleanCnpj(company().cnpj)!==cleanCnpj(sourceDocument.note.issuer.cnpj) || company().regime!==sourceDocument.note.issuer.regime))throw new Error('Selecione a empresa emitente e confira seu regime, ou desvincule a nota antes de calcular.');
     validateCalculation(d);busy=true;$('#calculate-button').disabled=true;$('#calculate-button').textContent=d.mode==='official'?'Consultando RTC…':'Calculando…';
     // Freeze the form so a delayed response can never be attached to changed inputs.
     const controls=$$('#operation-form input, #operation-form select, #operation-form button, #active-company, #edit-active-company');
@@ -242,7 +328,7 @@ $('#operation-form').addEventListener('submit',async event=>{
       if(response.headers.get('x-warning-dados-simulados')){result.simulated=true;result.warning=`Aviso RTC: ${response.headers.get('x-warning-dados-simulados')}`;}
     }
     const split=splitProjection(result,d.payment,d.split);
-    committed={id,createdAt:new Date().toISOString(),company:{...company()},draft:d,result,split,reform:{reviewedOn:'2026-11-30',guidance:reformGuidance(d.date,d.regime)},...(payload?{request:payload,response:responseBody,provenance}:{})};
+    committed={id,createdAt:new Date().toISOString(),company:{...company()},draft:d,result,split,...(sourceDocument?{sourceDocument}:{}),reform:{reviewedOn:'2026-11-30',guidance:reformGuidance(d.date,d.regime)},...(payload?{request:payload,response:responseBody,provenance}:{})};
     renderResult(result,split,result.source==='demo'?'Demonstração calculada':result.simulated?'RTC · cálculo simulado':'Calculado pela API RTC');
     $('#save-operation').disabled=false;$('#export-operation').disabled=false;toast(d.mode==='demo'?'Cenário demonstrativo calculado. Você pode salvar a operação.':'Resposta RTC recebida e validada.');
   } catch(error){renderResult(null,null,'Cálculo não concluído',error.message);toast(error.message,true);if(responseBody)showJson('A API não concluiu a operação',responseBody,error.message);}
@@ -250,6 +336,7 @@ $('#operation-form').addEventListener('submit',async event=>{
 });
 $('#save-operation').addEventListener('click',()=>{
   if(!committed)return;
+  if(committed.sourceDocument && state.history.some(e=>e.sourceDocument?.note?.key===committed.sourceDocument.note.key)){toast('Esta chave de nota já está salva no histórico.',true);return;}
   if(state.history.length>=300){toast('Limite de 300 operações. Exporte um backup e remova registros antigos.',true);return;}
   if(state.history.some(e=>e.id===committed.id)){toast('Esta operação já está salva no histórico.');return;}
   if(persist({...state,history:[committed,...state.history]})){$('#save-operation').disabled=true;toast('Operação salva no histórico.');}
