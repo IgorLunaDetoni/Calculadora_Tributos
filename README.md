@@ -89,6 +89,8 @@ Para desenvolvimento com reinício do servidor: `npm run dev`.
 
 ## Funcionalidades
 
+- Para serviços, a busca **Buscar serviço NBS** sugere códigos e descrições oficiais da NBS 2.0 do MDIC. Digite parte do código ou palavras da descrição, com ou sem acentos, e selecione uma opção para preencher os nove dígitos no item. São 920 códigos completos armazenados localmente; a busca funciona sem internet e sem conexão à RTC. O campo NBS também aceita digitação direta. A seleção não preenche CST, cClassTrib ou alíquotas. Para atualizar os dados oficiais, execute `npm run sync:nbs` com acesso à internet.
+
 - Cadastro, edição, seleção e exclusão de empresas, com validação de CNPJ numérico ou alfanumérico e prevenção de duplicatas.
 - Município por nome, filtrado pela UF, com preenchimento automático do código IBGE na operação e no cadastro. A lista oficial fica no projeto e funciona sem consulta externa durante o preenchimento; nomes completos também são reconhecidos sem acento. Para atualizar a lista, execute `npm run sync:municipalities` (requer internet).
 - Persistência de empresas e operações no `localStorage` do navegador, com backup JSON e importação que preserva registros existentes.

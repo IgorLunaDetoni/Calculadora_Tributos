@@ -85,6 +85,8 @@ export function createApp(targets = defaultTargets, {governance = new Governance
       allowed['/nfe-import.mjs']='nfe-import.mjs';
       allowed['/calculation-memory.mjs']='calculation-memory.mjs';
       allowed['/rule-status.mjs']='rule-status.mjs';
+      allowed['/nbs.mjs']='nbs.mjs';
+      allowed['/nbs-data.mjs']='nbs-data.mjs';
       const file=allowed[url.pathname];
       if (!file) return json(res,404,{error:'Arquivo não encontrado.'});
       const ext=file.slice(file.lastIndexOf('.'));

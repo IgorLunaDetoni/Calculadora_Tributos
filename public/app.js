@@ -2,6 +2,9 @@ import {STATES,UF_CODES,validateDraft,demonstration,buildPayload,normalizeOffici
 import {loadMonitor} from './monitor.js';
 import {attachMunicipalityPicker} from './municipalities.mjs';
 import {validateCalculation,transitionRates,reformGuidance} from './domain.mjs';
+import {attachNbsPicker} from './nbs.mjs';
+const nbsPickers=new WeakMap();
+let nbsPickerSequence=0;
 import {parseNfeXml,importWarnings,MAX_XML_BYTES} from './nfe-import.mjs';
 import {municipalityByCode} from './municipalities.mjs';
 import {renderCalculationMemory} from './calculation-memory.mjs';
@@ -166,13 +169,19 @@ function syncCompany(setDestination=false) {
   renderPreview();
 }
 function addItem(value={}) {
+  const nbsId=`nbs-options-${++nbsPickerSequence}`;
   const item=document.createElement('div');item.className='item-card';
   item.innerHTML=`<div class="item-header"><strong class="item-title">Item</strong><button type="button" class="icon-button remove-item" aria-label="Remover item">${icon('trash')}</button></div>
-    <div class="field-grid"><label>Base de cálculo (R$)<input class="item-base" type="number" min="0.01" max="999999999999" step="0.01" required value="${escape(value.base??'10000')}"></label><label class="code-label"><span>${$('#nature').value==='bem'?'NCM':'NBS'}</span><input class="item-code" required inputmode="numeric" pattern="${$('#nature').value==='bem'?'[0-9]{8}':'[0-9]{9}'}" value="${escape(value.code??($('#nature').value==='bem'?'84713012':'114051000'))}" maxlength="9"></label></div>
+    <div class="field-grid"><label>Base de cálculo (R$)<input class="item-base" type="number" min="0.01" max="999999999999" step="0.01" required value="${escape(value.base??'10000')}"></label><label class="code-label"><span>${$('#nature').value==='bem'?'NCM':'NBS'}</span><input class="item-code" required inputmode="numeric" pattern="${$('#nature').value==='bem'?'[0-9]{8}':'[0-9]{9}'}" value="${escape(value.code??($('#nature').value==='bem'?'84713012':''))}" maxlength="9"></label></div>
     <div class="field-grid"><label>CST<input class="item-cst" required value="${escape(value.cst??'000')}" pattern="[0-9]{3}" maxlength="3" inputmode="numeric"></label><label>Classificação tributária<input class="item-class" required value="${escape(value.classification??'000001')}" pattern="[0-9]{6}" maxlength="6" inputmode="numeric" aria-label="Código cClassTrib"></label></div>
     <div class="simple-item-fields ${company().regime==='simples'?'':'hidden'}"><label>Atividade do Simples (cAtivSN)<input class="item-activity" value="${escape(value.activity??'01')}" pattern="[0-9]{2}" maxlength="2" inputmode="numeric"></label></div>
     <button type="button" class="text-button lookup-item">${icon('book')}Consultar tabela oficial</button>
     <details class="selective-details"><summary>Imposto Seletivo (opcional)</summary><label class="selective-toggle"><input type="checkbox" class="item-selective" ${value.selective?'checked':''}> Incluir IS no cenário</label><div class="field-grid selective-rate ${company().regime==='simples'?'hidden':''}"><label>CST do IS<input class="item-is-cst" value="${escape(value.isCst??'000')}" pattern="[0-9]{3}" maxlength="3"></label><label>cClassTrib do IS<input class="item-is-class" value="${escape(value.isClass??'000001')}" pattern="[0-9]{6}" maxlength="6"></label><label>Alíquota ad valorem (%)<input class="item-is-rate" type="number" min="0" max="100" step="0.0001" value="${escape(value.isRate??'0')}"></label></div><div class="selective-value ${company().regime==='simples'?'':'hidden'}"><label>IS já apurado (R$)<input class="item-is-value" type="number" min="0" step="0.01" value="${escape(value.isValue??'0')}"></label></div><p class="field-help">No regular, a base informada será a base do IS e CBS/IBS serão derivados pelo motor. Suporte simplificado a IS ad valorem, a partir de 2027. No Simples, o IS é repassado sem recálculo.</p></details>`;
+  const pickerContainer=document.createElement('div');pickerContainer.className='nbs-picker hidden';
+  pickerContainer.innerHTML=`<label>Buscar serviço NBS<input class="nbs-search" role="combobox" aria-autocomplete="list" aria-controls="${nbsId}" aria-expanded="false" autocomplete="off" placeholder="Digite o código ou a descrição do serviço" aria-describedby="${nbsId}-help"></label><div id="${nbsId}" class="nbs-options" role="listbox" aria-label="Serviços NBS" hidden></div><p id="${nbsId}-help" class="field-help nbs-help" aria-live="polite"></p>`;
+  item.querySelector('.field-grid').after(pickerContainer);
+  const picker=attachNbsPicker({searchInput:pickerContainer.querySelector('input'),codeInput:item.querySelector('.item-code'),options:pickerContainer.querySelector('.nbs-options'),help:pickerContainer.querySelector('.nbs-help'),container:pickerContainer});
+  nbsPickers.set(item,picker);picker.setNature($('#nature').value);
   $('#items').append(item);renumberItems();syncCompany();
 }
 function renumberItems() { $$('.item-card').forEach((el,i)=>{el.querySelector('.item-title').textContent=`Item ${String(i+1).padStart(2,'0')}`;el.querySelector('.remove-item').disabled=$$('.item-card').length===1;}); }
@@ -285,6 +294,7 @@ $('#edit-active-company').addEventListener('click',()=>openCompany(state.active)
 $('#nature').addEventListener('change',()=>{
   const goods=$('#nature').value==='bem';
   $$('.code-label').forEach(label=>{label.querySelector('span').textContent=goods?'NCM':'NBS';label.querySelector('input').value='';label.querySelector('input').pattern=goods?'[0-9]{8}':'[0-9]{9}';});
+  $$('.item-card').forEach(item=>nbsPickers.get(item)?.setNature($('#nature').value));
   $('#document-type').value=goods?'55':'nfse';renderPreview();
 });
 $('#operation-form').addEventListener('input',()=>renderPreview());

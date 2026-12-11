@@ -26,6 +26,9 @@ test('Local server serves UI, restricts routes and forwards official payloads wi
     const monitorScript=await fetch(base+'/monitor.js');assert.equal(monitorScript.status,200);assert.match(monitorScript.headers.get('content-type'),/javascript/);assert.match(await monitorScript.text(),/loadMonitor/);
     const cities=await fetch(base+'/municipalities-data.mjs');assert.equal(cities.status,200);assert.match(await cities.text(),/São Paulo/);
     assert.equal((await fetch(base+'/municipalities.mjs')).status,200);
+    for(const path of ['/nbs.mjs','/nbs-data.mjs']) {
+      const nbs=await fetch(base+path);assert.equal(nbs.status,200);assert.match(nbs.headers.get('content-type'),/javascript/);
+    }
     const nfeModule=await fetch(base+'/nfe-import.mjs');assert.equal(nfeModule.status,200);assert.match(nfeModule.headers.get('content-type'),/javascript/);
     const memoryModule=await fetch(base+'/calculation-memory.mjs');assert.equal(memoryModule.status,200);assert.match(memoryModule.headers.get('content-type'),/javascript/);
     const report=await fetch(base+'/docs/reforma-tributaria-2026-11-30.md');

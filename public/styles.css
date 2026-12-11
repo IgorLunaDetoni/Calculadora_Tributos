@@ -34,3 +34,5 @@
 #detail-dialog:has(.calculation-memory) { width: min(960px,calc(100vw - 32px)); }
 @media(max-width:760px) { .memory-grid { grid-template-columns: repeat(2,minmax(0,1fr)); } .memory-panel { padding: 18px; } }
 @media(max-width:400px) { .memory-grid { grid-template-columns: 1fr; } }
+.nbs-picker{margin-bottom:14px}.nbs-picker .nbs-help{margin:8px 0 0}.nbs-picker input{font-size:14px}
+.nbs-options{max-height:260px;overflow:auto;border:1px solid var(--line);border-radius:6px;background:white;margin-top:4px}.nbs-options[hidden]{display:none}.nbs-options button{display:block;width:100%;text-align:left;white-space:normal;border:0;background:white;padding:10px 12px;font-size:13px;line-height:1.5;color:var(--ink)}.nbs-options button:hover,.nbs-options button[aria-selected=true]{background:var(--teal-light);color:var(--teal)}
