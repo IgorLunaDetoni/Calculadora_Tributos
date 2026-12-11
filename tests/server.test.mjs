@@ -33,6 +33,15 @@ test('Local server serves UI, restricts routes and forwards official payloads wi
     assert.match(await report.text(),/Resolução CGSN 196/);
     const reportHead=await fetch(base+'/docs/reforma-tributaria-2026-11-30.md',{method:'HEAD'});
     assert.equal(reportHead.status,200);assert.equal(await reportHead.text(),'');
+    const decemberReport=await fetch(base+'/docs/alteracoes-tributarias-2026-12-11.md');
+    assert.equal(decemberReport.status,200);assert.match(await decemberReport.text(),/CIDE-Digital/);
+    const decemberHead=await fetch(base+'/docs/alteracoes-tributarias-2026-12-11.md',{method:'HEAD'});
+    assert.equal(decemberHead.status,200);assert.equal(await decemberHead.text(),'');
+    const statusModule=await fetch(base+'/rule-status.mjs');
+    assert.equal(statusModule.status,200);assert.match(statusModule.headers.get('content-type'),/javascript/);
+    const references=await(await fetch(base+'/api/governance/summary?date=2027-01-01')).json();
+    assert.equal(references.rules.find(rule=>rule.id==='cide-digital-pl6155-2026').temporalStatus,'proposal');
+    assert.equal(references.rules.find(rule=>rule.id==='cide-gasolina-decreto13200').temporalStatus,'expired');
     assert.equal((await fetch(base+'/docs/evolucao-tributaria.md')).status,404);
     assert.equal((await fetch(base+'/package.json')).status,404);
     assert.equal((await fetch(base+'/api/rtc/regular/anything')).status,404);

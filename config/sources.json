@@ -1,5 +1,37 @@
 [
     {
+        "id":"cide-digital-tramitacao",
+        "name":"Câmara · Tramitação do PL 6.155/2026 (CIDE-Digital)",
+        "type":"html",
+        "category":"proposta",
+        "url":"https://www.camara.leg.br/proposicoesWeb/fichadetramitacao?fichaAmigavel=nao&idProposicao=2662639",
+        "scope":"Tramitação dinâmica da proposta de CIDE-Digital. Em 11/12/2026, retorno à Câmara após emendas do Senado. Mudança de página exige análise; não ativa cobrança automaticamente."
+    },
+    {
+        "id":"cide-digital-retorno",
+        "name":"Câmara · CIDE-Digital retorna à Câmara em 10/12/2026",
+        "type":"html",
+        "category":"orientacao",
+        "url":"https://www.camara.leg.br/noticias/1328496-projeto-do-ajuste-fiscal-que-taxa-big-techs-e-aumenta-tributo-de-bancos-volta-a-camara",
+        "scope":"Notícia oficial sobre o retorno do PL 6.155/2026. Evidência do estágio na data da notícia; não substitui acompanhamento da tramitação ou texto de futura lei."
+    },
+    {
+        "id":"decreto13200",
+        "name":"Decreto 13.200/2026 · CIDE e PIS/Cofins sobre combustíveis",
+        "type":"html",
+        "category":"norma",
+        "url":"https://planalto.gov.br/ccivil_03/_ato2023-2026/2026/decreto/d13200.htm",
+        "scope":"Publicado em 10/12/2026. Prorroga reduções selecionadas de CIDE e PIS/Cofins até 31/12/2026. Publicação original não garante inexistência de atos posteriores."
+    },
+    {
+        "id":"lei10336-cide",
+        "name":"Lei 10.336/2001 · CIDE-Combustíveis consolidada",
+        "type":"html",
+        "category":"norma",
+        "url":"https://www2.camara.leg.br/legin/fed/lei/2001/lei-10336-19-dezembro-2001-428889-normaatualizada-pl.html",
+        "scope":"Incidência, contribuintes e unidades da CIDE-Combustíveis. Conferir decretos de redução e regras do período; não abrange CIDE-Digital nem CIDE sobre remessas."
+    },
+    {
         "id":"simples-196-orientacao",
         "name":"RFB · Simples e Resolução CGSN 196/2026",
         "type":"html",

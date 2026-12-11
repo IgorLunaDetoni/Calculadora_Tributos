@@ -5,6 +5,7 @@ import { join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'node:http';
 import {Governance,extractPage,assertPublicSource,validateRulebook} from '../lib/governance.mjs';
+import {ruleTemporalStatus,ruleStatusLabel} from '../public/rule-status.mjs';
 import {createApp} from '../server.mjs';
 
 const tempRoot=fileURLToPath(new URL('../.local/tests/',import.meta.url));
@@ -78,6 +79,45 @@ test('Rulebook validates periods and cannot claim executable formulas; future an
     const context=await f.monitor.context({version:'instalada-1'});const original=await f.monitor.readContext(context.id);f.book.version='test.2';await writeFile(join(f.configDir,'rules.json'),JSON.stringify(f.book));
     const updated=await f.monitor.context({version:'instalada-2'});assert.notEqual(context.rulebookHash,updated.rulebookHash);assert.equal((await f.monitor.readContext(original.id)).rulebookVersion,'test.1');assert.equal(original.rulebookExecutable,false);
   }finally{await f.cleanup();}
+});
+
+test('Proposals never become effective by selecting a future date and cannot declare confirmed effects',async()=>{
+  const f=await fixture(async()=>new Response(page('Tramitação da proposta.'),{headers:{'Content-Type':'text/html'}}));
+  try {
+    const proposal={...f.book.rules[0],legislativeStatus:'proposal',validFrom:null,validTo:null};
+    f.book.rules=[proposal];
+    await writeFile(join(f.configDir,'rules.json'),JSON.stringify(f.book));
+    for(const date of ['2026-12-11','2027-04-01','2030-01-01']) {
+      assert.equal((await f.monitor.summary(date)).rules[0].temporalStatus,'proposal');
+      assert.match(ruleStatusLabel(proposal,date),/Proposta.*sem cobrança/);
+    }
+    for(const field of ['validFrom','validTo','inForceFrom']) {
+      assert.throws(()=>validateRulebook({...f.book,rules:[{...proposal,[field]:'2027-04-01'}]},new Set(['norma'])),/Proposta/);
+    }
+    assert.throws(()=>validateRulebook({...f.book,rules:[{...proposal,legislativeStatus:'approved'}]},new Set(['norma'])),/Situação/);
+  } finally {await f.cleanup();}
+});
+
+test('December catalog keeps CIDE and PIS/Cofins scoped, sourced and bounded by the verified period',async()=>{
+  const book=JSON.parse(await readFile(new URL('../config/rules.json',import.meta.url),'utf8'));
+  const sources=JSON.parse(await readFile(new URL('../config/sources.json',import.meta.url),'utf8'));
+  validateRulebook(book,new Set(sources.map(source=>source.id)));
+  for(const source of sources)assertPublicSource(source.url);
+  const proposal=book.rules.find(rule=>rule.id==='cide-digital-pl6155-2026');
+  assert.equal(proposal.legislativeStatus,'proposal');
+  assert.equal(proposal.validFrom,null);
+  assert.equal(ruleTemporalStatus(proposal,'2027-04-01'),'proposal');
+  const reductions=book.rules.filter(rule=>rule.sourceIds.includes('decreto13200'));
+  assert.equal(reductions.length,3);
+  for(const rule of reductions) {
+    assert.equal(rule.publishedOn,'2026-12-10');
+    assert.equal(rule.inForceFrom,'2026-12-10');
+    assert.equal(ruleTemporalStatus(rule,'2026-10-09'),'future');
+    for(const date of ['2026-10-10','2026-12-10','2026-12-31'])assert.equal(ruleTemporalStatus(rule,date),'within-dates');
+    assert.equal(ruleTemporalStatus(rule,'2027-01-01'),'expired');
+    assert.equal(rule.executable,false);
+    assert.deepEqual(rule.parameters,{}); // Specific rates and coefficients are not percentages for RTC.
+  }
 });
 test('Corrupt stored state is not silently replaced and off-domain redirects are rejected',async()=>{
   const f=await fixture(async()=>new Response(null,{status:302,headers:{location:'http://127.0.0.1/secrets'}}));

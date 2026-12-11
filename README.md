@@ -4,6 +4,12 @@ Aplicação local em português para acompanhar as fontes da reforma tributária
 
 ## Prioridade atual: regras e atualizações
 
+### Revisão de CIDE e PIS/Cofins em 11/12/2026
+
+O catálogo `2026-12-11.1` inclui quatro referências novas: CIDE-Digital como **proposta em tramitação**, CIDE-Combustíveis sobre gasolina e as prorrogações de redução de PIS/Cofins para gasolina e etanol hidratado até 31/12/2026. O painel permite filtrar por tributo e distingue propostas de normas publicadas. A revisão dos novos registros não altera as datas de conferência das referências anteriores.
+
+Veja [fontes, condições e limites da implementação](docs/alteracoes-tributarias-2026-12-11.md). As inclusões são informativas: a RTC continua responsável pelos cálculos de CBS/IBS/IS, e CIDE/PIS/Cofins não são acrescentados aos totais ou ao split. O monitor acompanha as fontes novas sem converter tramitação legislativa em cobrança.
+
 ### Revisão da reforma em 30/11/2026
 
 Veja o [relatório das alterações e da aplicação no projeto](docs/reforma-tributaria-2026-11-30.md), também disponível em **Reforma tributária** no app. O catálogo `2026-11-30.1` acrescenta referências da Resolução CGSN 196/2026 e da LC 227/2026. A calculadora exclui CBS/IBS de teste do Simples na demonstração de 2026, impede envio desse cenário ao fluxo RTC Simples e inclusão de IS antes de 02/02/2027, e redefine as referências regulares ao alterar a data. Para 2027–2028, sugere IBS 0,05% estadual e 0,05% municipal; a CBS exige preenchimento próprio. As alíquotas efetivas do Simples começam vazias e devem ser apuradas pelo contribuinte. Históricos anteriores permanecem legíveis.

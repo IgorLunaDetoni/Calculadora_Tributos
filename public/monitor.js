@@ -1,3 +1,4 @@
+import {ruleStatusLabel} from './rule-status.mjs';
 const $=selector=>document.querySelector(selector);
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const dateTime=value=>value?new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',dateStyle:'short',timeStyle:'short'}).format(new Date(value)):'Sem coleta';
@@ -33,10 +34,11 @@ function render() {
 function renderRules() {
   if(!data)return;
   const regime=$('#rules-regime').value,date=dateInput.value;
-  const rules=data.rules.filter(r=>regime==='all'||r.regimes.includes(regime));
+  const tax=$('#rules-tax').value;
+  const rules=data.rules.filter(r=>(regime==='all'||r.regimes.includes(regime))&&(tax==='all'||r.taxes?.includes(tax)));
   $('#monitor-rules').innerHTML=rules.map(rule=>{
-    const state=!rule.validFrom?'Condição a confirmar':date<rule.validFrom?'Período futuro':rule.validTo&&date>rule.validTo?'Fora do período':'Dentro do período';
-    return `<article class="rule-card"><div class="rule-card-heading"><h3>${esc(rule.title)}</h3><span class="monitor-status ${rule.needsReview?'review':''}">${rule.needsReview?'Fonte alterada · reavaliar':state}</span></div><p>${esc(rule.summary)}</p><div class="rule-parameters">${Object.entries(rule.parameters).map(([name,value])=>`<span>${({cbsPercent:'CBS',ibsStatePercent:'IBS estadual',ibsMunicipalPercent:'IBS municipal'})[name]||esc(name)} <strong>${esc(value.replace('.',','))}%</strong></span>`).join('')}</div><ul>${rule.conditions.map(c=>`<li>${esc(c)}</li>`).join('')}</ul><div class="rule-meta"><span>${dateOnly(rule.validFrom)}${rule.validTo?` a ${dateOnly(rule.validTo)}`:rule.validFrom?' · sem término informado':''}</span><span>${rule.regimes.map(r=>r==='regular'?'Regime regular':'Simples Nacional').join(' · ')}</span><span>${rule.sourceHealth==='checked'?'Fontes com coleta válida':'Fontes ainda não confirmadas pelo coletor'}</span></div><details><summary>Fundamentação e fontes</summary><p>${esc(rule.legalBasis)}</p><div class="rule-source-links">${rule.sourceIds.map(id=>data.sources.find(s=>s.id===id)).filter(Boolean).map(sourceLink).join(' · ')}</div><p class="rule-disclaimer">Referência informativa, sem aplicação automática ao cálculo. O período informado não valida as condições da empresa.</p></details></article>`;
+    const state=ruleStatusLabel(rule,date);
+    return `<article class="rule-card"><div class="rule-card-heading"><h3>${esc(rule.title)}</h3><span class="monitor-status ${rule.needsReview?'review':''}">${state}${rule.needsReview?' · Fonte alterada: reavaliar':''}</span></div><p>${esc(rule.summary)}</p><p class="rule-disclaimer">${esc((rule.taxes||[]).join(' · '))}${rule.verifiedOn?` · Conferido em ${dateOnly(rule.verifiedOn)}`:''}${rule.publishedOn?` · Publicado em ${dateOnly(rule.publishedOn)}`:''}</p><div class="rule-parameters">${Object.entries(rule.parameters).map(([name,value])=>`<span>${({cbsPercent:'CBS',ibsStatePercent:'IBS estadual',ibsMunicipalPercent:'IBS municipal'})[name]||esc(name)} <strong>${esc(value.replace('.',','))}%</strong></span>`).join('')}</div><ul>${rule.conditions.map(c=>`<li>${esc(c)}</li>`).join('')}</ul><div class="rule-meta"><span>${dateOnly(rule.validFrom)}${rule.validTo?` a ${dateOnly(rule.validTo)}`:rule.validFrom?' · sem término informado':''}</span><span>${rule.regimes.map(r=>r==='regular'?'Regime regular':'Simples Nacional').join(' · ')}</span><span>${rule.sourceHealth==='checked'?'Fontes com coleta válida':'Fontes ainda não confirmadas pelo coletor'}</span></div><details><summary>Fundamentação e fontes</summary><p>${esc(rule.legalBasis)}</p><div class="rule-source-links">${rule.sourceIds.map(id=>data.sources.find(s=>s.id===id)).filter(Boolean).map(sourceLink).join(' · ')}</div><p class="rule-disclaimer">Referência informativa, sem aplicação automática ao cálculo. O período informado não valida as condições da empresa.</p></details></article>`;
   }).join('')||'<p class="status-text">Nenhuma referência cadastrada para este regime.</p>';
 }
 function renderChanges() {
@@ -79,3 +81,5 @@ document.addEventListener('submit',async event=>{
   try{await api(`/api/governance/changes/${form.dataset.changeId}/review`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({reviewer:$('#reviewer-name').value,note:$('#reviewer-note').value})});$('#monitor-dialog').close();await loadMonitor();}
   catch(e){$('#review-error').textContent=e.message;}finally{button.disabled=false;}
 });
+
+$('#rules-tax').addEventListener('change',renderRules);

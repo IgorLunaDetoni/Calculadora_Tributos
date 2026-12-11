@@ -76,14 +76,15 @@ export function createApp(targets = defaultTargets, {governance = new Governance
         res.end(text);return;
       }
       if (!['GET','HEAD'].includes(req.method)) return json(res,405,{error:'Método não permitido.'});
-      if (url.pathname === '/docs/reforma-tributaria-2026-11-30.md') {
-        const content=await readFile(new URL('./docs/reforma-tributaria-2026-11-30.md',import.meta.url));
+      if (['/docs/reforma-tributaria-2026-11-30.md','/docs/alteracoes-tributarias-2026-12-11.md'].includes(url.pathname)) {
+        const content=await readFile(new URL(`.${url.pathname}`,import.meta.url));
         res.writeHead(200,{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-cache'});
         res.end(req.method==='HEAD'?undefined:content);return;
       }
       const allowed = {'/':'index.html','/index.html':'index.html','/styles.css':'styles.css','/app.js':'app.js','/domain.mjs':'domain.mjs','/monitor.js':'monitor.js','/monitor.css':'monitor.css','/municipalities.mjs':'municipalities.mjs','/municipalities-data.mjs':'municipalities-data.mjs'};
       allowed['/nfe-import.mjs']='nfe-import.mjs';
       allowed['/calculation-memory.mjs']='calculation-memory.mjs';
+      allowed['/rule-status.mjs']='rule-status.mjs';
       const file=allowed[url.pathname];
       if (!file) return json(res,404,{error:'Arquivo não encontrado.'});
       const ext=file.slice(file.lastIndexOf('.'));
