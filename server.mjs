@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 import { Governance } from './lib/governance.mjs';
+import {extractInvoicePdf,MAX_PDF_BYTES} from './lib/invoice-pdf.mjs';
 
 const publicDir = fileURLToPath(new URL('./public/',import.meta.url));
 const environment = globalThis.process?.env || {};
@@ -19,7 +20,8 @@ async function readBody(req) {
   for await (const chunk of req) { buffer += chunk; if (Buffer.byteLength(buffer)>1000000) {const e=new Error('Requisição excede 1 MB.');e.status=413;throw e;} }
   try { return JSON.stringify(JSON.parse(buffer)); } catch {const e=new Error('JSON inválido.');e.status=400;throw e;}
 }
-export function createApp(targets = defaultTargets, {governance = new Governance()} = {}) {
+export function createApp(targets = defaultTargets, {governance = new Governance(),invoicePdfExtractor=extractInvoicePdf} = {}) {
+  let pdfRequests=0;
   const server = createServer(async (req,res)=>{
     res.setHeader('X-Content-Type-Options','nosniff');
     res.setHeader('Referrer-Policy','strict-origin-when-cross-origin');
@@ -30,6 +32,19 @@ export function createApp(targets = defaultTargets, {governance = new Governance
         res.setHeader('Cache-Control','no-store');
         // Same-origin only; proxy targets are server configuration, never client input.
         if (req.headers.origin && req.headers.origin !== `http://${req.headers.host}`) return json(res,403,{error:'Origem não permitida.'});
+        if(url.pathname==='/api/invoices/pdf'&&req.method==='POST') {
+          if(!/^application\/pdf(?:;|$)/i.test(req.headers['content-type']||''))return json(res,415,{error:'Envie um arquivo PDF.'});
+          if(pdfRequests>=2)return json(res,429,{error:'Há PDFs em processamento. Tente novamente em instantes.'});
+          pdfRequests++;
+          try {
+            let size=0;const chunks=[];
+            for await(const chunk of req){size+=chunk.length;if(size>MAX_PDF_BYTES)throw Object.assign(new Error('O PDF deve ter até 5 MB.'),{status:413});chunks.push(chunk);}
+            const bytes=Buffer.concat(chunks);
+            if(bytes.subarray(0,5).toString('ascii')!=='%PDF-')throw Object.assign(new Error('Conteúdo inválido: selecione um arquivo PDF.'),{status:400});
+            return json(res,200,await invoicePdfExtractor(bytes));
+          }catch(error){return json(res,error.status||422,{error:error.message||'Não foi possível ler o PDF.'});}
+          finally{pdfRequests--;}
+        }
         if (url.pathname.startsWith('/api/governance/')) {
           const date=url.searchParams.get('date')||new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
           if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(Date.parse(date))||new Date(date).toISOString().slice(0,10)!==date)return json(res,400,{error:'Data de referência inválida.'});
@@ -88,6 +103,7 @@ export function createApp(targets = defaultTargets, {governance = new Governance
       allowed['/nbs.mjs']='nbs.mjs';
       allowed['/nbs-data.mjs']='nbs-data.mjs';
       allowed['/acronyms.mjs']='acronyms.mjs';
+      allowed['/pdf-import.mjs']='pdf-import.mjs';
       const file=allowed[url.pathname];
       if (!file) return json(res,404,{error:'Arquivo não encontrado.'});
       const ext=file.slice(file.lastIndexOf('.'));

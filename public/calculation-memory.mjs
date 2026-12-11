@@ -47,7 +47,7 @@ export function calculationMemory(entry) {
   if(official && result && !entry.provenance?.engineVersion?.reportedBeforeRequest)pending.push('Identidade do motor não confirmada antes do cálculo.');
   const failedSources=Object.values(entry.provenance?.sourceFingerprints || {}).filter(source=>source.status!=='ok');
   if(failedSources.length)pending.push(`${failedSources.length} fonte(s) com estado diferente de OK no contexto arquivado. Confira as evidências.`);
-  if(entry.sourceDocument)pending.push('Dados originados de XML: confira enquadramento, base, data do fato gerador e destino. A importação não comprova autorização atual nem pagamento.');
+  if(entry.sourceDocument)pending.push(entry.sourceDocument.format==='pdf'?'Dados conferidos manualmente a partir de PDF. Texto extraído não valida campos fiscais, itens, autorização ou pagamento. Confira emitente, destino, bases e eventual IS.':'Dados originados de XML: confira enquadramento, base, data do fato gerador e destino. A importação não comprova autorização atual nem pagamento.');
   const items=d.items.map((item,index)=>{
     const number=index+1, issues=[];
     if(numeric(item.base)===null || +item.base<=0)issues.push('Informe uma base positiva.');
@@ -101,13 +101,14 @@ export function renderCalculationMemory(entry) {
   const receipt=texts(entry.provenance?.receipt?.versionHeaders);
   if(receipt.length)parameterRows.push(['Versões e avisos devolvidos no cálculo',receipt.join('; ')]);
   if(entry.sourceDocument?.note?.key)parameterRows.push(['Chave da nota de origem',entry.sourceDocument.note.key]);
+  if(entry.sourceDocument?.format==='pdf')parameterRows.push(['Documento de origem','PDF · '+entry.sourceDocument.fileName],['SHA-256 do PDF',entry.sourceDocument.sha256],['Conferência manual',entry.sourceDocument.reviewedAt]);
   const list=values=>`<ul>${values.map(value=>`<li>${escape(value)}</li>`).join('')}</ul>`;
   const itemHtml=items.map(({number,item,description,original,details,issues,status})=>{
     const rows=[['Base informada',money(item.base)],[d.nature==='bem'?'NCM':'NBS',item.code || 'Não informado'],['cClassTrib',item.classification || 'Não informado']];
     if(!simple)rows.push(['CST IBS/CBS',item.cst || 'Não informado']);
     else rows.push(['Atividade do Simples',item.activity || 'Não informada']);
-    if(item.sourceItem)rows.push(['Item no XML original',item.sourceItem]);
-    if(original)rows.push(['Quantidade no XML',`${original.quantity} ${original.unit}`],['Valor do produto no XML',money(original.productValue)]);
+    if(item.sourceItem)rows.push([entry.sourceDocument?.format==='pdf'?'Item conferido do PDF':'Item no XML original',item.sourceItem]);
+    if(original&&entry.sourceDocument?.format!=='pdf')rows.push(['Quantidade no XML',`${original.quantity} ${original.unit}`],['Valor do produto no XML',money(original.productValue)]);
     if(item.selective)rows.push([simple?'IS informado':'Alíquota IS informada',simple?money(item.isValue):percent(item.isRate)],['CST / cClassTrib IS',simple?'IS repassado sem recálculo':`${item.isCst || 'Ausente'} / ${item.isClass || 'Ausente'}`]);
     if(details) {
       rows.push(['Base IBS/CBS utilizada',money(details.base)],['CBS',money(details.cbs)],['IBS',money(details.ibs)],['IS',details.isNotRequested?'Não solicitado; grupo ausente no retorno':money(details.is)],['CBS · alíquota '+(official?'retornada':'utilizada'),percent(details.cbsRate)]);

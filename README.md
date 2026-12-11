@@ -112,7 +112,17 @@ A calculadora apresenta os parâmetros atuais, pendências e detalhamento por it
 - A conferência sinaliza campos incompletos, erros por item, divergência entre a soma dos itens e os totais, dados de XML e limitações de auditoria. Quando arquivados, catálogo informativo, identidade consultada do motor e pendências das fontes também são exibidos. A identidade consultada antes da requisição não é prova de vinculação atômica ao cálculo.
 - Registros antigos sem valores por item continuam legíveis pelos parâmetros e totais originais, com aviso de detalhamento indisponível, sem reprocessamento pelas regras atuais.
 
-### Importar XML de nota fiscal
+### Importar nota fiscal em PDF
+
+Em **Preencher com nota fiscal**, selecione **Arquivo XML ou PDF**. Para PDF, selecione antes a empresa emitente no cadastro. São aceitos arquivos de até 5 MB, 30 páginas e 300 mil caracteres extraídos. O servidor local extrai texto com `pdftotext`, pelo mesmo caminho configurável `PDFTOTEXT_PATH` do coletor. Também detecta o executável do Calibre no caminho padrão do Windows. Sem esses leitores, instale Poppler e configure `PDFTOTEXT_PATH` para o executável `pdftotext`.
+
+A conferência mostra o texto extraído, sugere chave NF-e/NFC-e e data quando reconhecidas e permite escolher NF-e, NFC-e ou NFS-e. Confirme a emitente, a data e adicione todos os itens manualmente. Bases, NCM/NBS, CST e cClassTrib podem ficar pendentes para completar na operação. Linhas de tabelas não são convertidas automaticamente em itens. Total documental, valores de produtos e ICMS não viram base CBS/IBS; alíquotas e recebimento ficam vazios e split desativado. Havendo IS, configure-o manualmente na operação. Para NFS-e no Simples, permanece a limitação do contrato RTC descrita abaixo.
+
+Cancelar a conferência preserva a operação atual. Ao aplicar, os campos conferidos substituem os itens da operação. O destino continua exigindo conferência no formulário. Nome do arquivo, SHA-256, momento da leitura e da conferência, empresa selecionada e itens informados acompanham a operação, seu histórico e backup. A duplicidade considera o hash ou uma chave compartilhada com XML; PDFs distintos sem chave não podem ser identificados como a mesma nota automaticamente.
+
+O processamento ocorre no servidor local, sem serviço externo de extração. O arquivo temporário é removido após a leitura; PDF original e texto integral não ficam no histórico. Preserve o original separadamente. PDFs com senha, inválidos ou sem texto extraível geram erro e não substituem o formulário. **OCR não foi implementado**: PDFs digitalizados precisam passar por OCR ou ser substituídos pelo XML original. A leitura não valida autorização fiscal, assinatura ou pagamento.
+
+### Importar XML de NF-e/NFC-e
 
 Na **Calculadora de tributos**, use **Preencher com nota fiscal** para selecionar um XML UTF-8 de NF-e (55) ou NFC-e (65), versão 4.00, com raiz `NFe` ou `nfeProc`. Nesta etapa são aceitas notas de saída com finalidade normal, CRT 1 ou 3, um arquivo por vez, até 5 MB e 50 itens. NFS-e, lotes, eventos, entradas e devoluções exigem adaptadores próprios.
 

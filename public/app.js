@@ -9,6 +9,7 @@ import {parseNfeXml,importWarnings,MAX_XML_BYTES} from './nfe-import.mjs';
 import {municipalityByCode} from './municipalities.mjs';
 import {renderCalculationMemory} from './calculation-memory.mjs';
 import {installAcronymHelp} from './acronyms.mjs';
+import {attachPdfImporter,sameSource} from './pdf-import.mjs';
 
 const $ = selector => document.querySelector(selector);
 const $$ = selector => [...document.querySelectorAll(selector)];
@@ -80,19 +81,43 @@ $('#xml-confirm').addEventListener('change',()=>{
 for(const id of ['close-nfe','cancel-nfe'])$(`#${id}`).addEventListener('click',()=>$('#xml-dialog').close());
 $('#review-nfe').addEventListener('click',reviewNfe);
 let importSequence=0;
+const pdfImporter=attachPdfImporter({getCompany:company,isDuplicate:source=>state.history.some(entry=>sameSource(entry.sourceDocument,source)),onApply:source=>{
+  if(busy)throw new Error('Aguarde o cálculo em andamento.');
+  sourceDocument=source;pendingNfe=null;
+  $('#description').value=`Nota em PDF ${source.note.number||source.fileName}`.slice(0,120);
+  $('#operation-date').value=source.note.date;$('#nature').value=source.note.model==='nfse'?'servico':'bem';$('#document-type').value=source.note.model;
+  $('#items').replaceChildren();
+  for(const item of source.note.items) {
+    addItem({...item,selective:false,isCst:'',isClass:'',isRate:'',isValue:''});
+    const card=$('#items').lastElementChild;card.dataset.nfeItem=item.number;
+    const description=document.createElement('p');description.className='field-help';description.textContent=`PDF · item conferido ${item.number}: ${item.description||'Descrição não informada'}. Confira campos fiscais e eventual IS no documento.`;
+    card.querySelector('.item-header').after(description);
+  }
+  for(const id of ['rate-cbs','rate-uf','rate-mun','simple-cbs','simple-ibs','payment'])$(`#${id}`).value='';
+  $('#split-enabled').checked=false;$('#clear-nfe').classList.remove('hidden');$('#review-nfe').classList.add('hidden');
+  $('#xml-import-status').textContent=`PDF vinculado: ${source.fileName}. Confira destino, itens, IS, alíquotas e recebimento antes de calcular.`;
+  syncCompany();toast('Dados conferidos do PDF aplicados à operação.');
+}});
 $('#import-nfe').addEventListener('change',async event=>{
   const file=event.target.files[0];if(!file || busy)return;
   const sequence=++importSequence;
-  $('#xml-import-status').textContent='Lendo XML…';
+  $('#xml-import-status').textContent='Lendo documento…';
   $('#review-nfe').disabled=true;
   try {
-    if(file.size>MAX_XML_BYTES)throw new Error('O XML deve ter até 5 MB.');
+    if(file.size>MAX_XML_BYTES)throw new Error('O documento deve ter até 5 MB.');
     const bytes=await file.arrayBuffer();
+    const hash=[...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))].map(b=>b.toString(16).padStart(2,'0')).join('');
+    if(sequence!==importSequence)return;
+    if(file.name.toLowerCase().endsWith('.pdf')||new TextDecoder().decode(bytes.slice(0,5))==='%PDF-') {
+      pendingNfe=null;$('#review-nfe').classList.add('hidden');
+      await pdfImporter.read(file,bytes,hash,()=>sequence===importSequence);
+      if(sequence===importSequence)$('#xml-import-status').textContent='PDF extraído. Confira os dados; o formulário só será alterado ao aplicar.';
+      return;
+    }
     const xml=new TextDecoder('utf-8',{fatal:true}).decode(bytes);
     const declaration=xml.match(/^\s*<\?xml[^?]*encoding\s*=\s*["']([^"']+)/i);
     if(declaration&&!/^utf-?8$/i.test(declaration[1]))throw new Error('Use o XML original em UTF-8. Outras codificações não são suportadas.');
     const note=parseNfeXml(xml);
-    const hash=[...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))].map(b=>b.toString(16).padStart(2,'0')).join('');
     if(sequence!==importSequence)return;
     pendingNfe={note,fileName:file.name,sha256:hash,importedAt:new Date().toISOString()};
     $('#review-nfe').classList.remove('hidden');
@@ -101,7 +126,7 @@ $('#import-nfe').addEventListener('change',async event=>{
   } catch(error) {
     if(sequence!==importSequence)return;
     pendingNfe=null;$('#review-nfe').classList.add('hidden');
-    $('#xml-import-status').textContent=error instanceof TypeError?'Não foi possível ler o XML em UTF-8.':error.message;
+    $('#xml-import-status').textContent=error instanceof TypeError?'Não foi possível ler o documento. Confira o formato e a conexão com o servidor local.':error.message;
     toast($('#xml-import-status').textContent,true);
   } finally {if(sequence===importSequence){event.target.value='';$('#review-nfe').disabled=false;}}
 });
@@ -351,7 +376,7 @@ $('#operation-form').addEventListener('submit',async event=>{
 });
 $('#save-operation').addEventListener('click',()=>{
   if(!committed)return;
-  if(committed.sourceDocument && state.history.some(e=>e.sourceDocument?.note?.key===committed.sourceDocument.note.key)){toast('Esta chave de nota já está salva no histórico.',true);return;}
+  if(committed.sourceDocument && state.history.some(e=>sameSource(e.sourceDocument,committed.sourceDocument))){toast('Este documento ou sua chave já está salvo no histórico.',true);return;}
   if(state.history.length>=300){toast('Limite de 300 operações. Exporte um backup e remova registros antigos.',true);return;}
   if(state.history.some(e=>e.id===committed.id)){toast('Esta operação já está salva no histórico.');return;}
   if(persist({...state,history:[committed,...state.history]})){$('#save-operation').disabled=true;toast('Operação salva no histórico.');}
