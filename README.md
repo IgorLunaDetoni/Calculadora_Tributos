@@ -89,6 +89,8 @@ Para desenvolvimento com reinício do servidor: `npm run dev`.
 
 ## Funcionalidades
 
+- Siglas nos textos e campos da interface têm um indicador **i** com significado e explicação curta. Passe o mouse, toque, clique ou navegue com Tab e Enter/Espaço; Escape fecha a ajuda. O recurso também acompanha itens novos, memórias e referências carregadas depois. Campos editáveis, seletores, links e conteúdo bruto de arquivos mantêm seu comportamento original.
+
 - Para serviços, a busca **Buscar serviço NBS** sugere códigos e descrições oficiais da NBS 2.0 do MDIC. Digite parte do código ou palavras da descrição, com ou sem acentos, e selecione uma opção para preencher os nove dígitos no item. São 920 códigos completos armazenados localmente; a busca funciona sem internet e sem conexão à RTC. O campo NBS também aceita digitação direta. A seleção não preenche CST, cClassTrib ou alíquotas. Para atualizar os dados oficiais, execute `npm run sync:nbs` com acesso à internet.
 
 - Cadastro, edição, seleção e exclusão de empresas, com validação de CNPJ numérico ou alfanumérico e prevenção de duplicatas.

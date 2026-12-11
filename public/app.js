@@ -8,6 +8,7 @@ let nbsPickerSequence=0;
 import {parseNfeXml,importWarnings,MAX_XML_BYTES} from './nfe-import.mjs';
 import {municipalityByCode} from './municipalities.mjs';
 import {renderCalculationMemory} from './calculation-memory.mjs';
+import {installAcronymHelp} from './acronyms.mjs';
 
 const $ = selector => document.querySelector(selector);
 const $$ = selector => [...document.querySelectorAll(selector)];
@@ -173,7 +174,7 @@ function addItem(value={}) {
   const item=document.createElement('div');item.className='item-card';
   item.innerHTML=`<div class="item-header"><strong class="item-title">Item</strong><button type="button" class="icon-button remove-item" aria-label="Remover item">${icon('trash')}</button></div>
     <div class="field-grid"><label>Base de cálculo (R$)<input class="item-base" type="number" min="0.01" max="999999999999" step="0.01" required value="${escape(value.base??'10000')}"></label><label class="code-label"><span>${$('#nature').value==='bem'?'NCM':'NBS'}</span><input class="item-code" required inputmode="numeric" pattern="${$('#nature').value==='bem'?'[0-9]{8}':'[0-9]{9}'}" value="${escape(value.code??($('#nature').value==='bem'?'84713012':''))}" maxlength="9"></label></div>
-    <div class="field-grid"><label>CST<input class="item-cst" required value="${escape(value.cst??'000')}" pattern="[0-9]{3}" maxlength="3" inputmode="numeric"></label><label>Classificação tributária<input class="item-class" required value="${escape(value.classification??'000001')}" pattern="[0-9]{6}" maxlength="6" inputmode="numeric" aria-label="Código cClassTrib"></label></div>
+    <div class="field-grid"><label>CST de CBS/IBS<input class="item-cst" required value="${escape(value.cst??'000')}" pattern="[0-9]{3}" maxlength="3" inputmode="numeric"></label><label>Classificação tributária (cClassTrib)<input class="item-class" required value="${escape(value.classification??'000001')}" pattern="[0-9]{6}" maxlength="6" inputmode="numeric" aria-label="Código cClassTrib"></label></div>
     <div class="simple-item-fields ${company().regime==='simples'?'':'hidden'}"><label>Atividade do Simples (cAtivSN)<input class="item-activity" value="${escape(value.activity??'01')}" pattern="[0-9]{2}" maxlength="2" inputmode="numeric"></label></div>
     <button type="button" class="text-button lookup-item">${icon('book')}Consultar tabela oficial</button>
     <details class="selective-details"><summary>Imposto Seletivo (opcional)</summary><label class="selective-toggle"><input type="checkbox" class="item-selective" ${value.selective?'checked':''}> Incluir IS no cenário</label><div class="field-grid selective-rate ${company().regime==='simples'?'hidden':''}"><label>CST do IS<input class="item-is-cst" value="${escape(value.isCst??'000')}" pattern="[0-9]{3}" maxlength="3"></label><label>cClassTrib do IS<input class="item-is-class" value="${escape(value.isClass??'000001')}" pattern="[0-9]{6}" maxlength="6"></label><label>Alíquota ad valorem (%)<input class="item-is-rate" type="number" min="0" max="100" step="0.0001" value="${escape(value.isRate??'0')}"></label></div><div class="selective-value ${company().regime==='simples'?'':'hidden'}"><label>IS já apurado (R$)<input class="item-is-value" type="number" min="0" step="0.01" value="${escape(value.isValue??'0')}"></label></div><p class="field-help">No regular, a base informada será a base do IS e CBS/IBS serão derivados pelo motor. Suporte simplificado a IS ad valorem, a partir de 2027. No Simples, o IS é repassado sem recálculo.</p></details>`;
@@ -266,7 +267,7 @@ function applyTransitionRates() {
   for(const key of ['cbs','uf','mun']) $(`#rate-${key}`).value=rates[key];
 }
 applyTransitionRates();
-addItem();syncCompany(true);route();
+addItem();syncCompany(true);route();installAcronymHelp();
 $('#apply-transition-rates').addEventListener('click',()=>{applyTransitionRates();renderPreview();});
 $('#operation-date').addEventListener('change',()=>{
   // A change of period must not silently reuse nominal rates from the previous period.

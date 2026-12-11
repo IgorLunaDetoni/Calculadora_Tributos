@@ -26,7 +26,7 @@ test('Local server serves UI, restricts routes and forwards official payloads wi
     const monitorScript=await fetch(base+'/monitor.js');assert.equal(monitorScript.status,200);assert.match(monitorScript.headers.get('content-type'),/javascript/);assert.match(await monitorScript.text(),/loadMonitor/);
     const cities=await fetch(base+'/municipalities-data.mjs');assert.equal(cities.status,200);assert.match(await cities.text(),/São Paulo/);
     assert.equal((await fetch(base+'/municipalities.mjs')).status,200);
-    for(const path of ['/nbs.mjs','/nbs-data.mjs']) {
+    for(const path of ['/nbs.mjs','/nbs-data.mjs','/acronyms.mjs']) {
       const nbs=await fetch(base+path);assert.equal(nbs.status,200);assert.match(nbs.headers.get('content-type'),/javascript/);
     }
     const nfeModule=await fetch(base+'/nfe-import.mjs');assert.equal(nfeModule.status,200);assert.match(nfeModule.headers.get('content-type'),/javascript/);
