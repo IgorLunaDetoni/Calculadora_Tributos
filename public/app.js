@@ -166,7 +166,7 @@ $('#apply-nfe').addEventListener('click',()=>{
 });
 $('#clear-nfe').addEventListener('click',()=>{
   sourceDocument=null;pendingNfe=null;importSequence++;
-  $$('.item-card').forEach(card=>{delete card.dataset.nfeItem;card.querySelector('.item-header + .field-help')?.remove();});
+  $$('#items > .item-card').forEach(card=>{delete card.dataset.nfeItem;card.querySelector('.item-header + .field-help')?.remove();});
   $('#clear-nfe').classList.add('hidden');$('#review-nfe').classList.add('hidden');
   $('#xml-import-status').textContent='Nota desvinculada. Os campos preenchidos foram mantidos.';renderPreview();
 });
@@ -210,11 +210,11 @@ function addItem(value={}) {
   nbsPickers.set(item,picker);picker.setNature($('#nature').value);
   $('#items').append(item);renumberItems();syncCompany();
 }
-function renumberItems() { $$('.item-card').forEach((el,i)=>{el.querySelector('.item-title').textContent=`Item ${String(i+1).padStart(2,'0')}`;el.querySelector('.remove-item').disabled=$$('.item-card').length===1;}); }
+function renumberItems() { $$('#items > .item-card').forEach((el,i)=>{el.querySelector('.item-title').textContent=`Item ${String(i+1).padStart(2,'0')}`;el.querySelector('.remove-item').disabled=$$('#items > .item-card').length===1;}); }
 function draft() {
   return {description:$('#description').value.trim(),date:$('#operation-date').value,nature:$('#nature').value,uf:$('#destination-uf').value,municipality:$('#municipality').value,municipalityName:$('#municipality-name').value.trim(),mode:$('#calculation-mode').value,document:$('#document-type').value,regime:company().regime,payment:$('#payment').value,split:$('#split-enabled').checked,
     rates:{cbs:$('#rate-cbs').value,uf:$('#rate-uf').value,mun:$('#rate-mun').value,simpleCbs:$('#simple-cbs').value,simpleIbs:$('#simple-ibs').value},
-    items:$$('.item-card').map(el=>({base:el.querySelector('.item-base').value,code:el.querySelector('.item-code').value,cst:el.querySelector('.item-cst').value,classification:el.querySelector('.item-class').value,activity:el.querySelector('.item-activity').value,selective:el.querySelector('.item-selective').checked,isCst:el.querySelector('.item-is-cst').value,isClass:el.querySelector('.item-is-class').value,isRate:el.querySelector('.item-is-rate').value,isValue:el.querySelector('.item-is-value').value,...(el.dataset.nfeItem?{sourceItem:el.dataset.nfeItem}:{})}))};
+    items:$$('#items > .item-card').map(el=>({base:el.querySelector('.item-base').value,code:el.querySelector('.item-code').value,cst:el.querySelector('.item-cst').value,classification:el.querySelector('.item-class').value,activity:el.querySelector('.item-activity').value,selective:el.querySelector('.item-selective').checked,isCst:el.querySelector('.item-is-cst').value,isClass:el.querySelector('.item-is-class').value,isRate:el.querySelector('.item-is-rate').value,isValue:el.querySelector('.item-is-value').value,...(el.dataset.nfeItem?{sourceItem:el.dataset.nfeItem}:{})}))};
 }
 function syncMode() {
   const d=draft(),simple=d.regime==='simples',automatic=d.mode==='official'&&!simple&&+d.date.slice(0,4)<2027;
@@ -224,7 +224,7 @@ function syncMode() {
   $('#regular-rates').classList.toggle('hidden',simple||automatic);$('#simple-rates').classList.toggle('hidden',!simple);$('#automatic-rates').classList.toggle('hidden',!automatic);
   $$('#regular-rates input').forEach(input=>{input.disabled=simple||automatic;input.required=!simple&&!automatic;});
   $$('#simple-rates input').forEach(input=>{input.disabled=!simple||simple2026;input.required=simple&&!simple2026;});
-  $$('.item-card').forEach(el=>{
+  $$('#items > .item-card').forEach(el=>{
     const selected=el.querySelector('.item-selective').checked;
     const cst=el.querySelector('.item-cst');cst.disabled=simple;cst.required=!simple;cst.closest('label').classList.toggle('hidden',simple);
     const activity=el.querySelector('.item-activity');activity.disabled=!simple;activity.required=simple;
@@ -320,15 +320,15 @@ $('#edit-active-company').addEventListener('click',()=>openCompany(state.active)
 $('#nature').addEventListener('change',()=>{
   const goods=$('#nature').value==='bem';
   $$('.code-label').forEach(label=>{label.querySelector('span').textContent=goods?'NCM':'NBS';label.querySelector('input').value='';label.querySelector('input').pattern=goods?'[0-9]{8}':'[0-9]{9}';});
-  $$('.item-card').forEach(item=>nbsPickers.get(item)?.setNature($('#nature').value));
+  $$('#items > .item-card').forEach(item=>nbsPickers.get(item)?.setNature($('#nature').value));
   $('#document-type').value=goods?'55':'nfse';renderPreview();
 });
 $('#operation-form').addEventListener('input',()=>renderPreview());
 $('#operation-form').addEventListener('change',()=>renderPreview());
-$('#add-item').addEventListener('click',()=>{if($$('.item-card').length>=50){toast('Limite de 50 itens por operação.',true);return;}addItem({base:'',code:''});});
+$('#add-item').addEventListener('click',()=>{if($$('#items > .item-card').length>=50){toast('Limite de 50 itens por operação.',true);return;}addItem({base:'',code:''});});
 $('#items').addEventListener('click',async event=>{
   const remove=event.target.closest('.remove-item');
-  if(remove&&$$('.item-card').length>1){remove.closest('.item-card').remove();renumberItems();renderPreview();}
+  if(remove&&$$('#items > .item-card').length>1){remove.closest('.item-card').remove();renumberItems();renderPreview();}
   const lookup=event.target.closest('.lookup-item');
   if(!lookup)return;
   const classification=lookup.closest('.item-card').querySelector('.item-class').value;

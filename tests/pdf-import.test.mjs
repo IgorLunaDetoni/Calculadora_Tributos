@@ -1,10 +1,40 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync} from 'node:fs';
+import {readFile} from 'node:fs/promises';
+import {runInNewContext} from 'node:vm';
 import {createApp} from '../server.mjs';
 import {extractInvoicePdf,MAX_PDF_BYTES} from '../lib/invoice-pdf.mjs';
 import {pdfSuggestions,sameSource,attachPdfImporter} from '../public/pdf-import.mjs';
 import {calculationMemory} from '../public/calculation-memory.mjs';
+
+test('Applying PDF items renumbers and reads only operation cards while review cards remain open',async()=>{
+  const source=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
+  // Exercise the production functions with the review dialog still populated,
+  // exactly as it is while the PDF confirmation calls addItem/syncCompany.
+  const functions=source.slice(source.indexOf('function renumberItems()'),source.indexOf('function syncMode()'));
+  const makeCard=base=>{
+    const fields={'.item-title':{textContent:''},'.remove-item':{disabled:false}};
+    for(const name of ['base','code','cst','class','activity','is-cst','is-class','is-rate','is-value'])fields[`.item-${name}`]={value:name==='base'?base:'0'};
+    fields['.item-selective']={checked:false};
+    return {dataset:{},querySelector:selector=>fields[selector]||null,fields};
+  };
+  const operations=[makeCard('100'),makeCard('200')];
+  const reviewCard={querySelector:()=>null};
+  const inputs=new Proxy({}, {get:()=>({value:'',checked:false})});
+  const context={
+    $:selector=>inputs[selector],
+    $$:selector=>selector==='#items > .item-card'?operations:selector==='.item-card'?[...operations,reviewCard]:[],
+    company:()=>({regime:'regular'})
+  };
+  runInNewContext(functions,context);
+  context.renumberItems();
+  assert.equal(operations[0].fields['.item-title'].textContent,'Item 01');
+  assert.equal(operations[1].fields['.item-title'].textContent,'Item 02');
+  assert.equal(operations[0].fields['.remove-item'].disabled,false);
+  const draft=context.draft();assert.equal(draft.items.length,2);assert.equal(draft.items[1].base,'200');
+  operations.pop();context.renumberItems();assert.equal(operations[0].fields['.remove-item'].disabled,true);
+});
 
 function samplePdf(text='NOTA FISCAL - DATA DA EMISSAO: 11/12/2026 - VALOR TOTAL DA NOTA: 1.234,56') {
   const content=`BT /F1 10 Tf 40 700 Td (${text.replace(/[()\\]/g,'\\$&')}) Tj ET`;
