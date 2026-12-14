@@ -104,6 +104,7 @@ export function createApp(targets = defaultTargets, {governance = new Governance
       allowed['/nbs-data.mjs']='nbs-data.mjs';
       allowed['/acronyms.mjs']='acronyms.mjs';
       allowed['/pdf-import.mjs']='pdf-import.mjs';
+      allowed['/danfe-analysis.mjs']='danfe-analysis.mjs';
       const file=allowed[url.pathname];
       if (!file) return json(res,404,{error:'Arquivo não encontrado.'});
       const ext=file.slice(file.lastIndexOf('.'));

@@ -5,8 +5,36 @@ import {readFile} from 'node:fs/promises';
 import {runInNewContext} from 'node:vm';
 import {createApp} from '../server.mjs';
 import {extractInvoicePdf,MAX_PDF_BYTES} from '../lib/invoice-pdf.mjs';
-import {pdfSuggestions,sameSource,attachPdfImporter} from '../public/pdf-import.mjs';
+import {pdfSuggestions,sameSource,attachPdfImporter,pdfOperationDefaults,validateSourceSeller,futureSalePending} from '../public/pdf-import.mjs';
 import {calculationMemory} from '../public/calculation-memory.mjs';
+import {analyzeDanfe,renderDanfeAnalysis} from '../public/danfe-analysis.mjs';
+import {demonstration} from '../public/domain.mjs';
+
+test('DANFE analysis checks ICMS by item without turning documentary taxes into payment retentions',()=>{
+  const text=`DANFE
+CÁLCULO DO IMPOSTO
+BC ICMS   VALOR ICMS   BC ICMS SUBSTITUIÇÃO   VALOR ICMS SUBS   VALOR IMP. IMPORTAÇÃO   VALOR TOTAL DOS PRODUTOS
+188,33       22,60         0,00                  0,00               0,00                   179,98
+VALOR FRETE    VALOR SEGURO    VALOR DESCONTO    OUTRAS DESPESAS ACESSÓRIAS VALOR IPI    VALOR TOTAL DA NOTA
+8,35              0,00           0,00                0,00                   0,00               188,33
+TRANSPORTADOR
+DADOS DO PRODUTO / SERVIÇO
+1  PRODUTO A  84716053 700 6108 UN 1,0000 79,99 79,99 83,70 10,04 0,00 12,00 0,00
+2  PRODUTO B  84716053 700 6108 UN 1,0000 99,99 99,99 104,63 12,56 0,00 12,00 0,00
+DADOS ADICIONAIS`;
+  const analysis=analyzeDanfe(text);
+  assert.equal(analysis.totals.invoiceTotal,'188.33');assert.equal(analysis.totals.icms,'22.60');assert.equal(analysis.totals.ipi,'0.00');
+  assert.equal(analysis.items.length,2);assert.equal(analysis.items[0].calculatedIcms,10.04);assert.equal(analysis.items[1].calculatedIcms,12.56);
+  assert.equal(analysis.sumIcms,22.60);assert.deepEqual(analysis.issues,[]);
+  assert.equal(analysis.items[0].icmsCst,'700');assert.equal(analysis.items[0].cst,undefined);assert.equal(analysis.items[0].base,undefined);
+  assert.equal(analysis.retentionStatus,'undetermined');assert.equal(analysis.cbsIbsStatus,'not-extracted');
+  assert.match(renderDanfeAnalysis(analysis),/Retenção no pagamento: não determinada/);
+  const changed=analyzeDanfe(text.replace('10,04','11,04'));assert.ok(changed.issues.length>0);
+  const incomplete=analyzeDanfe(text.replace(/^2  PRODUTO B.*$/m,''));assert.ok(incomplete.issues.length>0);
+  assert.equal(analyzeDanfe('Outro tipo de nota'),null);
+  assert.match(renderDanfeAnalysis(null),/não significa ausência/);
+  const noTotals=analyzeDanfe('DANFE\nCÁLCULO DO IMPOSTO\nDADOS ADICIONAIS');assert.equal(noTotals.totals.icms,undefined);
+});
 
 test('Applying PDF items renumbers and reads only operation cards while review cards remain open',async()=>{
   const source=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
@@ -59,6 +87,7 @@ test('Duplicate matching supports PDFs without keys and detects shared keys with
   assert.equal(sameSource({sha256:'abc',note:{key:''}},{sha256:'xyz',note:{key:''}}),false);
   assert.equal(sameSource({note:{key:'key'}},{note:{key:'key'}}),true);
   assert.equal(sameSource(undefined,{sha256:'abc'}),false);
+  assert.equal(sameSource({purpose:'future-sale-reference',sha256:'abc',note:{key:'key'}},{sha256:'abc',note:{key:'key'}}),false);
 });
 test('PDF review changes the operation only on explicit confirmation and leaves missing fiscal fields empty',async()=>{
   const previousDocument=globalThis.document,previousFetch=globalThis.fetch;
@@ -67,20 +96,55 @@ test('PDF review changes the operation only on explicit confirmation and leaves 
   globalThis.fetch=async()=>new Response(JSON.stringify({text:'NOTA FISCAL\nDATA DA EMISSÃO: 11/12/2026\nVALOR TOTAL DA NOTA: 1.234,56',extractor:'fixture'}),{headers:{'Content-Type':'application/json'}});
   let applied=null;const company={id:'emitente',cnpj:'11222333000181',regime:'regular',name:'Empresa selecionada'};
   try {
-    const importer=attachPdfImporter({getCompany:()=>company,isDuplicate:()=>false,onApply:source=>{applied=source;}});
+    let duplicate=true;
+    const importer=attachPdfImporter({getCompany:()=>company,isDuplicate:()=>duplicate,onApply:source=>{applied=source;}});
     await importer.read({name:'nota.pdf'},samplePdf(),'hash',()=>true);
     assert.equal(applied,null);assert.equal(elements['pdf-dialog'].open,true);
-    assert.equal(elements['pdf-date'].value,'2026-12-11');
+    assert.equal(elements['pdf-purpose'].value,'future');
+    elements['pdf-date'].value='2027-03-01';
     elements['pdf-form'].handlers.submit({preventDefault(){}});assert.equal(applied,null);assert.match(elements['pdf-error'].textContent,/Confirme/);
     elements['pdf-model'].value='nfse';elements['pdf-confirm'].checked=true;
     elements['pdf-form'].handlers.submit({preventDefault(){}});
-    assert.equal(applied.format,'pdf');assert.equal(applied.sha256,'hash');assert.equal(applied.note.issuer.cnpj,company.cnpj);
+    assert.equal(applied.format,'pdf');assert.equal(applied.sha256,'hash');assert.equal(applied.note.issuer.cnpj,undefined);
+    assert.equal(applied.scenario.seller.cnpj,company.cnpj);assert.equal(applied.purpose,'future-sale-reference');
+    assert.equal(applied.note.date,'2026-12-11');assert.equal(applied.scenario.date,'2027-03-01');
+    assert.equal(pdfOperationDefaults(applied).date,'2027-03-01');
+    validateSourceSeller(applied,company);
+    assert.throws(()=>validateSourceSeller(applied,{...company,id:'other'}),/mudou/);
     assert.equal(applied.note.invoiceTotal,'');assert.equal(applied.suggestedInvoiceTotal,'1234.56');
-    assert.equal(applied.note.items[0].base,'');assert.equal(applied.note.items[0].classification,'');assert.equal(applied.note.items[0].code,'');
+    assert.equal(applied.scenario.items[0].base,'');assert.equal(applied.scenario.items[0].classification,'');assert.equal(applied.scenario.items[0].code,'');
+    assert.deepEqual(applied.note.items,[]);
     assert.ok(applied.reviewedAt);assert.equal(elements['pdf-dialog'].open,false);
     const original=applied;await importer.read({name:'outra.pdf'},samplePdf(),'other',()=>true);
     elements['pdf-cancel'].handlers.click();assert.equal(applied,original);
+    globalThis.fetch=async()=>new Response(JSON.stringify({text:'DANFE\nCÁLCULO DO IMPOSTO\nDADOS DO PRODUTO / SERVIÇO\n1  PRODUTO A  84716053 700 6108 UN 1,0000 79,99 79,99 83,70 10,04 0,00 12,00 0,00\nDADOS ADICIONAIS',extractor:'fixture'}));
+    await importer.read({name:'produto.pdf'},samplePdf(),'product',()=>true);
+    const row=elements['pdf-items'].children[0];
+    assert.equal(row.querySelector('[data-field="code"]').value,'84716053');
+    assert.equal(row.querySelector('[data-field="base"]').value,'');
+    assert.equal(row.querySelector('[data-field="cst"]').value,'');
+    elements['pdf-purpose'].value='document';elements['pdf-date'].value='2026-12-11';elements['pdf-model'].value='55';elements['pdf-confirm'].checked=true;
+    elements['pdf-form'].handlers.submit({preventDefault(){}});assert.equal(applied,original);assert.match(elements['pdf-error'].textContent,/histórico/);
+    duplicate=false;elements['pdf-form'].handlers.submit({preventDefault(){}});
+    assert.equal(applied.purpose,'document-import');assert.equal(applied.note.issuer.cnpj,company.cnpj);
   }finally{globalThis.document=previousDocument;globalThis.fetch=previousFetch;}
+});
+test('Future PDF reference reports all key missing scenario inputs without copying original tax amounts',()=>{
+  const source={purpose:'future-sale-reference'};
+  const draft={date:'2027-03-01',regime:'regular',mode:'demo',nature:'bem',uf:'',municipality:'',payment:'',rates:{},items:[{code:'84716053',base:'',cst:'',classification:''}]};
+  const pending=futureSalePending(draft,source);
+  assert.ok(pending.some(text=>text.includes('destino')));assert.ok(pending.some(text=>text.includes('base fiscal da nova venda')));
+  assert.ok(pending.some(text=>text.includes('CST CBS/IBS')));assert.ok(pending.some(text=>text.includes('alíquotas')));assert.ok(pending.some(text=>text.includes('recebimento previsto')));
+  const complete={...draft,uf:'SP',municipality:'3550308',payment:'200',rates:{cbs:'1',uf:'0.05',mun:'0.05'},items:[{code:'84716053',base:'200',cst:'000',classification:'000001'}]};
+  assert.deepEqual(futureSalePending(complete,source),[]);
+  assert.deepEqual(futureSalePending(draft,{format:'pdf'}),[]);
+});
+test('Future calculation uses new bases and date, independent of the taxes on the reference invoice',()=>{
+  const source={purpose:'future-sale-reference',note:{date:'2026-11-28',items:[]},documentAnalysis:{totals:{icms:'22.60'}},scenario:{date:'2027-03-01',model:'55',items:[{code:'84716053',base:'500',cst:'000',classification:'000001'}]}};
+  const scenario=pdfOperationDefaults(source);
+  const result=demonstration({description:'Venda prevista',date:scenario.date,document:scenario.model,nature:'bem',regime:'regular',mode:'demo',uf:'SP',municipality:'3550308',payment:'500',rates:{cbs:'1',uf:'0.05',mun:'0.05'},items:scenario.items});
+  assert.equal(result.cbs,5);assert.equal(result.ibs,0.5);assert.equal(result.total,5.5);
+  assert.equal(source.note.date,'2026-11-28');assert.equal(source.documentAnalysis.totals.icms,'22.60');
 });
 test('Real PDF text extraction reads a text PDF and rejects image-only/empty content', {skip:!existsSync('C:/Program Files/Calibre2/app/bin/pdftotext.exe')&&!process.env.PDFTOTEXT_PATH}, async()=>{
   const result=await extractInvoicePdf(samplePdf());
@@ -102,6 +166,7 @@ test('PDF endpoint enforces size, signature, content type, same origin and repor
     assert.equal((await post(Buffer.alloc(MAX_PDF_BYTES+1))).status,413);
     response=await post('%PDF-broken');assert.equal(response.status,422);assert.match((await response.json()).error,/senha/);
     assert.equal((await fetch(base+'/pdf-import.mjs')).status,200);
+    assert.equal((await fetch(base+'/danfe-analysis.mjs')).status,200);
     assert.equal((await fetch(base+'/.local/invoice-tmp/nota.pdf')).status,404);
   }finally{app.closeAllConnections();await new Promise(resolve=>app.close(resolve));}
 });

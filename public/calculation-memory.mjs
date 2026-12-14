@@ -1,3 +1,5 @@
+import {renderDanfeAnalysis} from './danfe-analysis.mjs';
+import {futureSalePending} from './pdf-import.mjs';
 import {formatMoney,validateCalculation} from './domain.mjs';
 
 const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -36,6 +38,7 @@ export function calculationMemory(entry) {
   const d=entry.draft, result=entry.result, simple=d.regime==='simples';
   const official=result?.source==='rtc' || (!result && d.mode==='official');
   const pending=[];
+  pending.push(...futureSalePending(d,entry.sourceDocument));
   if(entry.error)pending.push(entry.error);
   if(!result) {
     try {validateCalculation(d);} catch(error){pending.push(error.message);}
@@ -59,7 +62,7 @@ export function calculationMemory(entry) {
       if(simple && numeric(item.isValue)===null)issues.push('Informe o IS já apurado.');
       if(!simple && (!/^\d{3}$/.test(item.isCst || '') || !/^\d{6}$/.test(item.isClass || '') || numeric(item.isRate)===null))issues.push('Complete CST, cClassTrib e alíquota do IS.');
     }
-    const original=array(entry.sourceDocument?.note?.items).find(original=>String(original.number)===String(item.sourceItem));
+    const original=array(entry.sourceDocument?.scenario?.items||entry.sourceDocument?.note?.items).find(original=>String(original.number)===String(item.sourceItem));
     const matches=array(entry.response?.objetos).filter(output=>String(output?.nObj)===String(number));
     const output=matches.length===1 ? matches[0] : null;
     const accepted=['CALCULADO','CALCULO_SIMULADO'].includes(output?.estadoItem);
@@ -102,6 +105,7 @@ export function renderCalculationMemory(entry) {
   if(receipt.length)parameterRows.push(['Versões e avisos devolvidos no cálculo',receipt.join('; ')]);
   if(entry.sourceDocument?.note?.key)parameterRows.push(['Chave da nota de origem',entry.sourceDocument.note.key]);
   if(entry.sourceDocument?.format==='pdf')parameterRows.push(['Documento de origem','PDF · '+entry.sourceDocument.fileName],['SHA-256 do PDF',entry.sourceDocument.sha256],['Conferência manual',entry.sourceDocument.reviewedAt]);
+  if(entry.sourceDocument?.purpose==='future-sale-reference')parameterRows.push(['Finalidade','Simulação de venda futura; PDF usado como referência'],['Emissão da nota de referência',entry.sourceDocument.note.date||'Não identificada'],['Vendedor do cenário',entry.company?.name||entry.sourceDocument.scenario.seller.name],['Data prevista do cenário atual',d.date||'Pendente']);
   const list=values=>`<ul>${values.map(value=>`<li>${escape(value)}</li>`).join('')}</ul>`;
   const itemHtml=items.map(({number,item,description,original,details,issues,status})=>{
     const rows=[['Base informada',money(item.base)],[d.nature==='bem'?'NCM':'NBS',item.code || 'Não informado'],['cClassTrib',item.classification || 'Não informado']];
@@ -129,5 +133,5 @@ export function renderCalculationMemory(entry) {
   }).join('');
   const split=entry.split;
   const payment=split?`<dl class="memory-grid">${pair('Total pago informado',money(split.payment))}${pair('CBS + IBS projetados para segregação',money(split.segregated))}${pair('Valor projetado para a empresa',money(split.net))}</dl><p>${split.enabled?'Projeção de split ativada':'Split desativado'}. Não comprova retenção, recolhimento ou quitação; IS fora da segregação.</p>`:'<p>Recebimento e split ainda sem resultado concluído.</p>';
-  return `<div class="calculation-memory"><h2>Memória explicada da operação</h2><p>${entry.result?'Valores do cálculo registrado.':'Parâmetros atuais e campos que precisam de atenção.'} ${official?'Os valores por item vêm da resposta RTC.':'A demonstração usa percentuais ilustrativos e não apura o imposto devido.'}</p><h3>Parâmetros utilizados</h3><dl class="memory-grid">${parameterRows.map(([label,value])=>pair(label,value)).join('')}</dl><section class="memory-pending"><h3>Pendências e pontos de conferência</h3>${pending.length?list(pending):'<p>Nenhuma pendência adicional identificada nesta memória. Confira os itens e o enquadramento fiscal.</p>'}</section><h3>Detalhamento por item</h3>${itemHtml}<h3>Recebimento e split payment</h3>${payment}</div>`;
+  return `<div class="calculation-memory"><h2>Memória explicada da operação</h2><p>${entry.result?'Valores do cálculo registrado.':'Parâmetros atuais e campos que precisam de atenção.'} ${official?'Os valores por item vêm da resposta RTC.':'A demonstração usa percentuais ilustrativos e não apura o imposto devido.'}</p>${entry.sourceDocument?.documentAnalysis?renderDanfeAnalysis(entry.sourceDocument.documentAnalysis):''}<h3>Parâmetros utilizados</h3><dl class="memory-grid">${parameterRows.map(([label,value])=>pair(label,value)).join('')}</dl><section class="memory-pending"><h3>Pendências e pontos de conferência</h3>${pending.length?list(pending):'<p>Nenhuma pendência adicional identificada nesta memória. Confira os itens e o enquadramento fiscal.</p>'}</section><h3>Detalhamento por item</h3>${itemHtml}<h3>Recebimento e split payment</h3>${payment}</div>`;
 }

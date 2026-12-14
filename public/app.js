@@ -9,7 +9,7 @@ import {parseNfeXml,importWarnings,MAX_XML_BYTES} from './nfe-import.mjs';
 import {municipalityByCode} from './municipalities.mjs';
 import {renderCalculationMemory} from './calculation-memory.mjs';
 import {installAcronymHelp} from './acronyms.mjs';
-import {attachPdfImporter,sameSource} from './pdf-import.mjs';
+import {attachPdfImporter,sameSource,validateSourceSeller,pdfOperationDefaults} from './pdf-import.mjs';
 
 const $ = selector => document.querySelector(selector);
 const $$ = selector => [...document.querySelectorAll(selector)];
@@ -68,7 +68,7 @@ function reviewNfe() {
   if(!pendingNfe || busy)return;
   const {note,fileName}=pendingNfe;
   const existing=state.companies.find(c=>cleanCnpj(c.cnpj)===cleanCnpj(note.issuer.cnpj));
-  const duplicate=state.history.find(e=>e.sourceDocument?.note?.key===note.key);
+  const duplicate=state.history.find(e=>sameSource(e.sourceDocument,{note}));
   const warnings=importWarnings(note);
   if(duplicate)warnings.unshift('Esta chave já existe no histórico. Consulte a operação salva; a importação duplicada foi bloqueada.');
   $('#xml-review').innerHTML=`<p><strong>${escape(fileName)}</strong> · Modelo ${escape(note.model)} · Nota ${escape(note.number)} / série ${escape(note.series)}</p><p class="xml-key">Chave: ${escape(note.key)}</p><p><strong>Emitente:</strong> ${escape(note.issuer.name)} · ${escape(formatCnpj(note.issuer.cnpj))}</p><p>${existing?'O cadastro existente será selecionado, sem alterar seus dados.':'Ao usar os dados, o emitente será cadastrado como empresa da operação.'} Regime no XML: ${note.issuer.regime==='simples'?'Simples Nacional':'Regular'}.</p><p><strong>Destinatário:</strong> ${escape(note.recipient.name||'Não informado')} · ${escape(note.recipient.city)} / ${escape(note.recipient.uf)}</p><p>Emissão: ${escape(note.emittedAt)} · Total documental: ${note.invoiceTotal?money(+note.invoiceTotal):'Não informado'} (não comprova recebimento).</p><div class="notice"><div><strong>Conferência necessária</strong><ul>${warnings.map(w=>`<li>${escape(w)}</li>`).join('')}</ul></div></div><div class="xml-items">${note.items.map(item=>`<article class="xml-item"><strong>Item ${escape(item.number)} · ${escape(item.description)}</strong><p>Produto: ${escape(item.productCode)} · Quantidade: ${escape(item.quantity)} ${escape(item.unit)} · Valor: ${item.productValue?money(+item.productValue):'Não informado'}</p><p>Importado do XML: NCM ${escape(item.code||'ausente')} · CST IBS/CBS ${escape(item.cst||'ausente')} · cClassTrib ${escape(item.classification||'ausente')} · Base IBS/CBS ${item.base?money(+item.base):'ausente — preencher'}</p></article>`).join('')}</div><p class="field-help">Alíquotas e total recebido ficarão vazios. Valores de produto, ICMS, PIS e Cofins não serão usados como base IBS/CBS. O XML original não é armazenado; guarde o arquivo.</p>`;
@@ -76,7 +76,7 @@ function reviewNfe() {
   $('#xml-dialog').showModal();
 }
 $('#xml-confirm').addEventListener('change',()=>{
-  $('#apply-nfe').disabled=!$('#xml-confirm').checked || state.history.some(e=>e.sourceDocument?.note?.key===pendingNfe?.note.key);
+  $('#apply-nfe').disabled=!$('#xml-confirm').checked || state.history.some(e=>sameSource(e.sourceDocument,{note:pendingNfe?.note}));
 });
 for(const id of ['close-nfe','cancel-nfe'])$(`#${id}`).addEventListener('click',()=>$('#xml-dialog').close());
 $('#review-nfe').addEventListener('click',reviewNfe);
@@ -84,10 +84,12 @@ let importSequence=0;
 const pdfImporter=attachPdfImporter({getCompany:company,isDuplicate:source=>state.history.some(entry=>sameSource(entry.sourceDocument,source)),onApply:source=>{
   if(busy)throw new Error('Aguarde o cálculo em andamento.');
   sourceDocument=source;pendingNfe=null;
-  $('#description').value=`Nota em PDF ${source.note.number||source.fileName}`.slice(0,120);
-  $('#operation-date').value=source.note.date;$('#nature').value=source.note.model==='nfse'?'servico':'bem';$('#document-type').value=source.note.model;
+  const scenario=pdfOperationDefaults(source);
+  $('#description').value=`${scenario.future?'Venda prevista · referência':'Nota em PDF'} ${source.note.number||source.fileName}`.slice(0,120);
+  $('#operation-date').value=scenario.date;$('#nature').value=scenario.model==='nfse'?'servico':'bem';$('#document-type').value=scenario.model;
+  if(scenario.future)operationMunicipality.set({uf:'',id:'',name:''});
   $('#items').replaceChildren();
-  for(const item of source.note.items) {
+  for(const item of scenario.items) {
     addItem({...item,selective:false,isCst:'',isClass:'',isRate:'',isValue:''});
     const card=$('#items').lastElementChild;card.dataset.nfeItem=item.number;
     const description=document.createElement('p');description.className='field-help';description.textContent=`PDF · item conferido ${item.number}: ${item.description||'Descrição não informada'}. Confira campos fiscais e eventual IS no documento.`;
@@ -95,7 +97,7 @@ const pdfImporter=attachPdfImporter({getCompany:company,isDuplicate:source=>stat
   }
   for(const id of ['rate-cbs','rate-uf','rate-mun','simple-cbs','simple-ibs','payment'])$(`#${id}`).value='';
   $('#split-enabled').checked=false;$('#clear-nfe').classList.remove('hidden');$('#review-nfe').classList.add('hidden');
-  $('#xml-import-status').textContent=`PDF vinculado: ${source.fileName}. Confira destino, itens, IS, alíquotas e recebimento antes de calcular.`;
+  $('#xml-import-status').textContent=`${scenario.future?'Referência para venda futura':'PDF vinculado'}: ${source.fileName}. Confira destino, itens, IS, alíquotas e recebimento antes de calcular.`;
   syncCompany();toast('Dados conferidos do PDF aplicados à operação.');
 }});
 $('#import-nfe').addEventListener('change',async event=>{
@@ -134,7 +136,7 @@ $('#apply-nfe').addEventListener('click',()=>{
   if(!pendingNfe || busy || !$('#xml-confirm').checked)return;
   try {
     const {note}=pendingNfe;
-    if(state.history.some(e=>e.sourceDocument?.note?.key===note.key))throw new Error('Esta nota já está salva no histórico.');
+    if(state.history.some(e=>sameSource(e.sourceDocument,{note})))throw new Error('Esta nota já está salva no histórico.');
     let issuer=state.companies.find(c=>cleanCnpj(c.cnpj)===cleanCnpj(note.issuer.cnpj));
     if(issuer&&issuer.regime!==note.issuer.regime)throw new Error('O regime cadastrado difere do CRT da nota. Confira o cadastro antes de importar.');
     if(!issuer) {
@@ -347,7 +349,7 @@ $('#operation-form').addEventListener('submit',async event=>{
   committed=null;$('#save-operation').disabled=true;$('#export-operation').disabled=true;
   const d=draft();const id=uid();let responseBody,payload,provenance;
   try {
-    if(sourceDocument && (cleanCnpj(company().cnpj)!==cleanCnpj(sourceDocument.note.issuer.cnpj) || company().regime!==sourceDocument.note.issuer.regime))throw new Error('Selecione a empresa emitente e confira seu regime, ou desvincule a nota antes de calcular.');
+    validateSourceSeller(sourceDocument,company());
     validateCalculation(d);busy=true;$('#calculate-button').disabled=true;$('#calculate-button').textContent=d.mode==='official'?'Consultando RTC…':'Calculando…';
     // Freeze the form so a delayed response can never be attached to changed inputs.
     const controls=$$('#operation-form input, #operation-form select, #operation-form button, #active-company, #edit-active-company');
